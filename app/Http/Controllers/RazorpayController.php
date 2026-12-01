@@ -501,13 +501,6 @@ class RazorpayController extends Controller
                     'recipient_user_id' => $orderUser->id,
                     'subject' => 'Order Confirmed • #'.$order->id.' • '.config('app.name'),
                 ]);
-                WhatsAppService::sendOrderConfirmed(
-                    (string) $orderUser->mobile,
-                    (string) $orderUser->name,
-                    (string) $order->id,
-                    $items,
-                    (float) $order->total_amount
-                );
             } catch (\Throwable $e) {
                 Log::warning('OrderPlacedMail failed for order '.$orderId.': '.$e->getMessage());
                 EmailLog::record($orderUser->email, OrderPlacedMail::class, 'failed', [
@@ -515,6 +508,15 @@ class RazorpayController extends Controller
                     'error_message' => $e->getMessage(),
                 ]);
             }
+
+            // WhatsApp is independent of email success/failure and is logged in whatsapp_logs.
+            WhatsAppService::sendOrderConfirmed(
+                (string) $orderUser->mobile,
+                (string) $orderUser->name,
+                (string) $order->id,
+                $items,
+                (float) $order->total_amount
+            );
 
             if ($customerNotified) {
                 $this->notifyOrderRecipients($orderUser, $order, $items);

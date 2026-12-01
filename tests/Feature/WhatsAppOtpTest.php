@@ -36,6 +36,14 @@ class WhatsAppOtpTest extends TestCase
         });
     }
 
+    public function test_leading_zero_and_country_code_normalize_to_91(): void
+    {
+        $this->assertSame('919876543210', WhatsAppService::toWhatsAppRecipient('09876543210'));
+        $this->assertSame('919876543210', WhatsAppService::toWhatsAppRecipient('+91 98765 43210'));
+        $this->assertSame('919876543210', WhatsAppService::toWhatsAppRecipient('919876543210'));
+        $this->assertSame('919876543210', WhatsAppService::toWhatsAppRecipient('91919876543210'));
+    }
+
     public function test_a_missing_token_does_not_call_meta(): void
     {
         config([

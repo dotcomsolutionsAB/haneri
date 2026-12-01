@@ -2,6 +2,7 @@
 
 namespace App\services;
 
+use App\Models\WhatsAppLog;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -14,71 +15,17 @@ class WhatsAppService
      */
     public static function sendOtp(string $mobile, string $otp): bool
     {
-        $token = (string) config('services.whatsapp.token');
-        $phoneNumberId = (string) config('services.whatsapp.phone_number_id');
-        $version = trim((string) config('services.whatsapp.api_version', 'v22.0'), '/');
         $template = (string) config('services.whatsapp.otp_template', 'haneri_otp');
         $language = (string) config('services.whatsapp.otp_language', 'en');
 
-        if ($token === '' || $phoneNumberId === '') {
-            Log::warning('WhatsApp OTP skipped: WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID is not set');
-
-            return false;
-        }
-
-        $digits = preg_replace('/\D/', '', $mobile) ?? '';
-        $to = strlen($digits) === 10 ? '91'.$digits : $digits;
-        if ($to === '') {
-            return false;
-        }
-
-        try {
-            $response = Http::withToken($token)
-                ->timeout(15)
-                ->post("https://graph.facebook.com/{$version}/{$phoneNumberId}/messages", [
-                    'messaging_product' => 'whatsapp',
-                    'to' => $to,
-                    'type' => 'template',
-                    'template' => [
-                        'name' => $template,
-                        'language' => ['code' => $language],
-                        'components' => [
-                            [
-                                'type' => 'body',
-                                'parameters' => [
-                                    ['type' => 'text', 'text' => $otp],
-                                ],
-                            ],
-                            [
-                                'type' => 'button',
-                                'sub_type' => 'url',
-                                'index' => '0',
-                                'parameters' => [
-                                    ['type' => 'text', 'text' => $otp],
-                                ],
-                            ],
-                        ],
-                    ],
-                ]);
-
-            if ($response->successful()) {
-                return true;
-            }
-
-            Log::warning('WhatsApp OTP send failed', [
-                'status' => $response->status(),
-                'body' => $response->body(),
-                'mobile' => $to,
-            ]);
-
-            return false;
-        } catch (\Throwable $e) {
-            Log::error('WhatsApp OTP exception: '.$e->getMessage(), [
-                'mobile' => $to,
-            ]);
-
-            return false;
-        }
+        return self::deliver(
+            $mobile,
+            $template,
+            $language,
+            [$otp],
+            $otp,
+            'otp'
+        );
     }
 
     /**
@@ -90,6 +37,9 @@ class WhatsAppService
             (string) config('services.whatsapp.order_confirmed_template', 'haneri_order_confirmed'),
             $mobile,
             [self::name($name), $orderId, self::summarizeItems($items), self::money($amount)],
+            $orderId,
+            'order_confirmed',
+            'order',
             $orderId
         );
     }
@@ -100,6 +50,9 @@ class WhatsAppService
             (string) config('services.whatsapp.order_dispatched_template', 'haneri_order_dispatched'),
             $mobile,
             [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            $orderId,
+            'order_dispatched',
+            'order',
             $orderId
         );
     }
@@ -118,6 +71,9 @@ class WhatsAppService
             (string) config('services.whatsapp.checkout_incomplete_template', 'haneri_checkout_incomplete'),
             $mobile,
             [self::name($name), self::summarizeItems($items)],
+            $restoreToken,
+            'checkout_incomplete',
+            'cart_restore',
             $restoreToken
         );
     }
@@ -153,6 +109,9 @@ class WhatsAppService
                 self::param($discount, 'Discount'),
                 self::param($expires, 'Soon'),
             ],
+            $restoreToken,
+            'cart_coupon',
+            'cart_restore',
             $restoreToken
         );
     }
@@ -180,6 +139,9 @@ class WhatsAppService
                 self::summarizeItems($items),
                 self::money($amount),
             ],
+            $orderId,
+            'admin_order_paid',
+            'order',
             $orderId
         );
     }
@@ -212,17 +174,85 @@ class WhatsAppService
     }
 
     /**
+     * Normalize Indian mobiles for Meta WhatsApp Cloud API.
+     * Accepts 10-digit, 0-prefixed, +91 / 91-prefixed numbers and returns digits only
+     * with country code 91 (e.g. 919876543210).
+     */
+    public static function toWhatsAppRecipient(string $mobile): string
+    {
+        $digits = preg_replace('/\D/', '', $mobile) ?? '';
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        }
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            return $digits;
+        }
+        if (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+            $digits = substr($digits, 1);
+        }
+        // Accidentally stored as 9191XXXXXXXX
+        if (strlen($digits) === 14 && str_starts_with($digits, '9191')) {
+            $digits = substr($digits, 2);
+        }
+        if (strlen($digits) === 10 && preg_match('/^[6-9]\d{9}$/', $digits) === 1) {
+            return '91'.$digits;
+        }
+
+        return $digits;
+    }
+
+    /**
      * @param  array<int, string>  $body
      */
-    private static function sendUtility(string $template, string $mobile, array $body, string $button): bool
-    {
-        if (! self::templateApproved($template)) {
-            Log::info('WhatsApp template skipped until Meta approves it', ['template' => $template]);
+    private static function sendUtility(
+        string $template,
+        string $mobile,
+        array $body,
+        string $button,
+        string $purpose,
+        ?string $relatedType = null,
+        string|int|null $relatedId = null
+    ): bool {
+        $to = self::toWhatsAppRecipient($mobile);
+        if ($to === '') {
+            self::logAttempt($mobile, 'failed', [
+                'template' => $template,
+                'purpose' => $purpose,
+                'error_message' => 'Empty or invalid mobile number.',
+                'related_type' => $relatedType,
+                'related_id' => $relatedId,
+            ]);
 
             return false;
         }
 
-        return self::deliver($mobile, $template, (string) config('services.whatsapp.otp_language', 'en'), $body, $button);
+        if (! self::templateApproved($template)) {
+            $message = 'Template not approved in Meta (or WHATSAPP_BUSINESS_ACCOUNT_ID / token missing).';
+            Log::info('WhatsApp template skipped until Meta approves it', [
+                'template' => $template,
+                'mobile' => $to,
+            ]);
+            self::logAttempt($to, 'skipped', [
+                'template' => $template,
+                'purpose' => $purpose,
+                'error_message' => $message,
+                'related_type' => $relatedType,
+                'related_id' => $relatedId,
+            ]);
+
+            return false;
+        }
+
+        return self::deliver(
+            $mobile,
+            $template,
+            (string) config('services.whatsapp.otp_language', 'en'),
+            $body,
+            $button,
+            $purpose,
+            $relatedType,
+            $relatedId
+        );
     }
 
     private static function templateApproved(string $template): bool
@@ -266,18 +296,43 @@ class WhatsAppService
     /**
      * @param  array<int, string>  $body
      */
-    private static function deliver(string $mobile, string $template, string $language, array $body, ?string $button): bool
-    {
+    private static function deliver(
+        string $mobile,
+        string $template,
+        string $language,
+        array $body,
+        ?string $button,
+        string $purpose = 'utility',
+        ?string $relatedType = null,
+        string|int|null $relatedId = null
+    ): bool {
         $token = (string) config('services.whatsapp.token');
         $phoneNumberId = (string) config('services.whatsapp.phone_number_id');
         $version = trim((string) config('services.whatsapp.api_version', 'v22.0'), '/');
+        $to = self::toWhatsAppRecipient($mobile);
+
         if ($token === '' || $phoneNumberId === '') {
+            self::logAttempt($to !== '' ? $to : $mobile, 'skipped', [
+                'template' => $template,
+                'purpose' => $purpose,
+                'error_message' => 'WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID is not set.',
+                'related_type' => $relatedType,
+                'related_id' => $relatedId,
+            ]);
+
             return false;
         }
 
-        $digits = preg_replace('/\D/', '', $mobile) ?? '';
-        $to = strlen($digits) === 10 ? '91'.$digits : $digits;
-        if ($to === '') {
+        if ($to === '' || ! preg_match('/^91[6-9]\d{9}$/', $to)) {
+            self::logAttempt($to !== '' ? $to : $mobile, 'failed', [
+                'template' => $template,
+                'purpose' => $purpose,
+                'error_message' => 'Mobile must be a valid Indian number (10 digits, or 91/0 prefixed). Got: '.$mobile,
+                'related_type' => $relatedType,
+                'related_id' => $relatedId,
+                'metadata' => ['raw_mobile' => $mobile, 'normalized' => $to],
+            ]);
+
             return false;
         }
 
@@ -315,14 +370,38 @@ class WhatsAppService
                 ]);
 
             if ($response->successful()) {
+                $messageId = (string) data_get($response->json(), 'messages.0.id', '');
+                self::logAttempt($to, 'sent', [
+                    'template' => $template,
+                    'purpose' => $purpose,
+                    'provider_message_id' => $messageId !== '' ? $messageId : null,
+                    'related_type' => $relatedType,
+                    'related_id' => $relatedId,
+                    'metadata' => ['raw_mobile' => $mobile],
+                ]);
+
                 return true;
             }
 
+            $error = self::extractMetaError($response->body())
+                ?: ('HTTP '.$response->status().': '.$response->body());
             Log::warning('WhatsApp template send failed', [
                 'template' => $template,
                 'status' => $response->status(),
                 'body' => $response->body(),
                 'mobile' => $to,
+            ]);
+            self::logAttempt($to, 'failed', [
+                'template' => $template,
+                'purpose' => $purpose,
+                'error_message' => $error,
+                'related_type' => $relatedType,
+                'related_id' => $relatedId,
+                'metadata' => [
+                    'raw_mobile' => $mobile,
+                    'http_status' => $response->status(),
+                    'response' => self::truncate($response->body()),
+                ],
             ]);
 
             return false;
@@ -331,9 +410,66 @@ class WhatsAppService
                 'template' => $template,
                 'mobile' => $to,
             ]);
+            self::logAttempt($to, 'failed', [
+                'template' => $template,
+                'purpose' => $purpose,
+                'error_message' => $e->getMessage(),
+                'related_type' => $relatedType,
+                'related_id' => $relatedId,
+                'metadata' => ['raw_mobile' => $mobile],
+            ]);
 
             return false;
         }
+    }
+
+    /**
+     * @param  array{
+     *   template?: string|null,
+     *   purpose?: string|null,
+     *   provider_message_id?: string|null,
+     *   error_message?: string|null,
+     *   related_type?: string|null,
+     *   related_id?: string|int|null,
+     *   metadata?: array<string, mixed>|null
+     * }  $options
+     */
+    private static function logAttempt(string $recipientMobile, string $status, array $options = []): void
+    {
+        try {
+            WhatsAppLog::record($recipientMobile !== '' ? $recipientMobile : 'unknown', $status, $options);
+        } catch (\Throwable $e) {
+            Log::warning('WhatsAppLog write failed: '.$e->getMessage());
+        }
+    }
+
+    private static function extractMetaError(string $body): ?string
+    {
+        $json = json_decode($body, true);
+        if (! is_array($json)) {
+            return null;
+        }
+        $message = data_get($json, 'error.message');
+        $code = data_get($json, 'error.code');
+        $details = data_get($json, 'error.error_data.details')
+            ?: data_get($json, 'error.error_user_msg');
+        if (! is_string($message) || $message === '') {
+            return null;
+        }
+        $parts = [$message];
+        if ($code !== null && $code !== '') {
+            array_unshift($parts, 'Meta #'.$code);
+        }
+        if (is_string($details) && $details !== '') {
+            $parts[] = $details;
+        }
+
+        return implode(' — ', $parts);
+    }
+
+    private static function truncate(string $value, int $max = 2000): string
+    {
+        return mb_strlen($value) > $max ? mb_substr($value, 0, $max).'…' : $value;
     }
 
     private static function name(string $name): string
