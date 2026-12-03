@@ -12,8 +12,14 @@ use App\Mail\QuotationMail;
 use App\Mail\ShipmentMilestoneMail;
 use App\Mail\UserRegisteredMail;
 use App\Mail\WelcomeUserMail;
+use App\Models\ContactFormModel;
 use App\Models\EmailLog;
+use App\Models\OrderModel;
+use App\Models\OrderShipment;
+use App\Models\QuotationModel;
+use App\Models\User;
 use App\Models\WhatsAppLog;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -56,6 +62,258 @@ class NotificationTemplateController extends Controller
             'success' => true,
             'message' => "Cleared {$total} log " . ($total === 1 ? 'entry' : 'entries') . '.',
             'data' => $deleted,
+        ]);
+    }
+
+    public function preview(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'channel' => 'required|in:email,whatsapp',
+            'key' => 'required|string|max:80',
+            'milestone' => 'nullable|in:dispatched,out_for_delivery,delivered,undelivered,returned',
+        ]);
+
+        if ($data['channel'] === 'whatsapp') {
+            return $this->previewWhatsApp($data['key']);
+        }
+
+        return $this->previewEmail($data['key'], $data['milestone'] ?? 'dispatched');
+    }
+
+    private function previewEmail(string $key, string $milestone): JsonResponse
+    {
+        $user = new User([
+            'name' => 'Arnav Kapur',
+            'email' => 'arnav@example.com',
+            'mobile' => '9876543210',
+        ]);
+        $user->id = 42;
+
+        $order = new OrderModel([
+            'user_id' => 42,
+            'total_amount' => 16990,
+            'status' => 'processing',
+            'payment_status' => 'paid',
+            'shipping_address' => 'A-48, Sector 57, Noida, Uttar Pradesh - 201301',
+        ]);
+        $order->id = 1042;
+        $order->created_at = now();
+
+        $items = [
+            [
+                'product_name' => 'Haneri Aura BLDC Ceiling Fan',
+                'variant_value' => 'Matte White · 1200mm',
+                'quantity' => 1,
+                'price' => 16990,
+                'name' => 'Haneri Aura BLDC Ceiling Fan',
+                'variant' => 'Matte White · 1200mm',
+                'qty' => 1,
+                'image' => '',
+            ],
+        ];
+
+        $shipment = new OrderShipment([
+            'order_id' => 1042,
+            'courier' => 'Delhivery',
+            'awb_no' => '36348510000475',
+            'status' => 'in_transit',
+        ]);
+        $shipment->id = 88;
+
+        $contact = new ContactFormModel([
+            'name' => 'Priya Sharma',
+            'email' => 'priya@example.com',
+            'phone' => '9876543210',
+            'subject' => 'Bulk order enquiry',
+            'message' => 'Hello, I would like a quote for 12 BLDC ceiling fans for our new office in Noida.',
+        ]);
+        $contact->id = 19;
+        $contact->created_at = now();
+
+        $quotation = new QuotationModel([
+            'user_id' => 42,
+            'total_amount' => 145000,
+            'status' => 'sent',
+        ]);
+        $quotation->id = 12;
+        $quotation->created_at = now();
+
+        $statusLabels = [
+            'dispatched' => 'In Transit',
+            'out_for_delivery' => 'Out for Delivery',
+            'delivered' => 'Delivered',
+            'undelivered' => 'Consignee Unavailable',
+            'returned' => 'Returned to Origin (RTO)',
+        ];
+
+        try {
+            $mailable = match ($key) {
+                'order_placed' => new OrderPlacedMail($user, $order, $items),
+                'shipment_milestone' => new ShipmentMilestoneMail(
+                    $user,
+                    $order,
+                    $shipment,
+                    $milestone,
+                    $statusLabels[$milestone] ?? 'In Transit',
+                    'Noida Hub',
+                    now()->format('d M Y, h:i A'),
+                    [['awb' => '36348510000475', 'url' => 'https://www.delhivery.com/track-v2/package/36348510000475']]
+                ),
+                'order_status_update' => new OrderStatusUpdate($order, $user, 'dispatched', 'paid'),
+                'abandoned_cart' => new AbandonedCartMail(
+                    $user,
+                    $items,
+                    2,
+                    'HANERI10',
+                    10,
+                    Carbon::now()->addHours(4),
+                    'https://haneri.com/cart'
+                ),
+                'welcome_user' => new WelcomeUserMail($user, (string) config('app.name', 'Haneri')),
+                'password_reset' => new PasswordResetMail($user, 'Haneri@2026'),
+                'quotation' => new QuotationMail($quotation, $user),
+                'new_website_order' => new NewWebsiteOrderMail($user, $order, $items),
+                'user_registered' => new UserRegisteredMail($user, 'Haneri@2026'),
+                'contact_form' => new ContactFormSubmittedMail($contact),
+                default => null,
+            };
+
+            if (! $mailable) {
+                return response()->json(['success' => false, 'message' => 'Unknown email template.'], 404);
+            }
+
+            $subject = method_exists($mailable, 'subjectLine')
+                ? $mailable->subjectLine()
+                : (method_exists($mailable, 'envelope') ? ($mailable->envelope()->subject ?? $key) : $key);
+
+            $html = $mailable->render();
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'channel' => 'email',
+                    'key' => $key,
+                    'subject' => $subject,
+                    'html' => $html,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to render email preview: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    private function previewWhatsApp(string $key): JsonResponse
+    {
+        $fallbacks = [
+            'otp' => [
+                'name' => (string) config('services.whatsapp.otp_template', 'haneri_otp'),
+                'category' => 'AUTHENTICATION',
+                'body' => '{{1}} is your verification code. For your security, do not share this code.',
+                'buttons' => [['type' => 'COPY_CODE', 'text' => 'Copy code']],
+            ],
+            'order_confirmed' => [
+                'name' => (string) config('services.whatsapp.order_confirmed_template', 'haneri_order_confirmed'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} (Total: {{4}}) is confirmed.',
+                'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'order_dispatched' => [
+                'name' => (string) config('services.whatsapp.order_dispatched_template', 'haneri_order_dispatched'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} has been dispatched via {{3}}. Tracking AWB: {{4}}.',
+                'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'order_out_for_delivery' => [
+                'name' => (string) config('services.whatsapp.order_ofd_template', 'haneri_order_out_for_delivery'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} is out for delivery today with {{3}} (AWB: {{4}}). Please keep your phone reachable for the courier.',
+                'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'order_delivered' => [
+                'name' => (string) config('services.whatsapp.order_delivered_template', 'haneri_order_delivered'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} has been delivered by {{3}} (AWB: {{4}}). Thank you for shopping with Haneri.',
+                'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'order_undelivered' => [
+                'name' => (string) config('services.whatsapp.order_undelivered_template', 'haneri_order_undelivered'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, a delivery attempt for your Haneri order #{{2}} was unsuccessful ({{3}}). Tracking AWB: {{4}}. The courier will attempt delivery again.',
+                'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'order_returned' => [
+                'name' => (string) config('services.whatsapp.order_returned_template', 'haneri_order_returned'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} is being returned to origin by {{3}} (AWB: {{4}}). Please contact Haneri support if you still need it delivered.',
+                'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'checkout_incomplete' => [
+                'name' => (string) config('services.whatsapp.checkout_incomplete_template', 'haneri_checkout_incomplete'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, you left {{2}} in your Haneri cart. Complete your checkout whenever you are ready.',
+                'buttons' => [['type' => 'URL', 'text' => 'Resume checkout', 'url' => 'https://haneri.com/cart?restore={{1}}']],
+            ],
+            'cart_coupon' => [
+                'name' => (string) config('services.whatsapp.cart_coupon_template', 'haneri_cart_offer'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your cart ({{2}}) is still waiting. Use code {{3}} for {{4}} off (valid until {{5}}).',
+                'buttons' => [['type' => 'URL', 'text' => 'Complete order', 'url' => 'https://haneri.com/cart?restore={{1}}']],
+            ],
+            'admin_order_paid' => [
+                'name' => (string) config('services.whatsapp.admin_order_template', 'haneri_admin_order_paid'),
+                'category' => 'UTILITY',
+                'body' => 'New paid order #{{1}} from {{2}} ({{3}}): {{4}} — Total {{5}}.',
+                'buttons' => [['type' => 'URL', 'text' => 'Open order', 'url' => 'https://haneri.com/admin/orders/{{1}}']],
+            ],
+        ];
+
+        if (! isset($fallbacks[$key])) {
+            return response()->json(['success' => false, 'message' => 'Unknown WhatsApp template.'], 404);
+        }
+
+        $tpl = $fallbacks[$key];
+        $metaTemplates = $this->fetchMetaTemplatesFull();
+        $meta = $metaTemplates[$tpl['name']] ?? null;
+
+        $header = null;
+        $body = $tpl['body'];
+        $footer = null;
+        $buttons = $tpl['buttons'];
+        $status = $meta['status'] ?? null;
+        $category = $meta['category'] ?? $tpl['category'];
+
+        if (is_array($meta['components'] ?? null)) {
+            $buttons = [];
+            foreach ($meta['components'] as $comp) {
+                $type = strtoupper((string) ($comp['type'] ?? ''));
+                if ($type === 'HEADER' && ! empty($comp['text'])) {
+                    $header = (string) $comp['text'];
+                } elseif ($type === 'BODY' && ! empty($comp['text'])) {
+                    $body = (string) $comp['text'];
+                } elseif ($type === 'FOOTER' && ! empty($comp['text'])) {
+                    $footer = (string) $comp['text'];
+                } elseif ($type === 'BUTTONS' && is_array($comp['buttons'] ?? null)) {
+                    $buttons = $comp['buttons'];
+                }
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'channel' => 'whatsapp',
+                'key' => $key,
+                'template_name' => $tpl['name'],
+                'category' => $category,
+                'status' => $status,
+                'header' => $header,
+                'body' => $body,
+                'footer' => $footer,
+                'buttons' => $buttons,
+            ],
         ]);
     }
 
@@ -311,6 +569,21 @@ class NotificationTemplateController extends Controller
      */
     private function fetchMetaTemplateStatuses(): array
     {
+        $map = [];
+        foreach ($this->fetchMetaTemplatesFull() as $name => $row) {
+            if (! empty($row['status'])) {
+                $map[$name] = strtoupper((string) $row['status']);
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function fetchMetaTemplatesFull(): array
+    {
         $token = (string) config('services.whatsapp.token');
         $wabaId = (string) config('services.whatsapp.business_account_id');
         $version = (string) config('services.whatsapp.api_version', 'v22.0');
@@ -319,12 +592,12 @@ class NotificationTemplateController extends Controller
             return [];
         }
 
-        return Cache::remember("whatsapp.meta_template_statuses.{$wabaId}", 300, function () use ($token, $wabaId, $version) {
+        return Cache::remember("whatsapp.meta_templates_full.{$wabaId}", 300, function () use ($token, $wabaId, $version) {
             try {
                 $response = Http::withToken($token)
                     ->timeout(10)
                     ->get("https://graph.facebook.com/{$version}/{$wabaId}/message_templates", [
-                        'fields' => 'name,status',
+                        'fields' => 'name,status,category,components',
                         'limit' => 100,
                     ]);
 
@@ -334,8 +607,8 @@ class NotificationTemplateController extends Controller
 
                 $map = [];
                 foreach ((array) $response->json('data', []) as $row) {
-                    if (is_array($row) && ! empty($row['name']) && ! empty($row['status'])) {
-                        $map[(string) $row['name']] = strtoupper((string) $row['status']);
+                    if (is_array($row) && ! empty($row['name'])) {
+                        $map[(string) $row['name']] = $row;
                     }
                 }
 
