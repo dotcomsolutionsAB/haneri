@@ -9,7 +9,11 @@ class CartModel extends Model
     //
     protected $table = 't_carts';
 
-    protected $fillable = ['user_id', 'product_id', 'variant_id', 'quantity'];
+    protected $fillable = ['user_id', 'product_id', 'variant_id', 'quantity', 'source', 'attribution'];
+
+    protected $casts = [
+        'attribution' => 'array',
+    ];
 
     /**
      * Relation to the User model.

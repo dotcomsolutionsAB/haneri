@@ -192,10 +192,24 @@ class AbandonedCartService
             ];
         }
 
+        $trafficSource = null;
+        $attribution = null;
+        if ($pendingOrderId !== null) {
+            $pendingOrder = OrderModel::find($pendingOrderId, ['id', 'source', 'attribution']);
+            $trafficSource = $pendingOrder?->source;
+            $attribution = $pendingOrder?->attribution;
+        } else {
+            $firstWithSource = $lines->first(fn ($line) => ! empty($line->source));
+            $trafficSource = $firstWithSource?->source;
+            $attribution = $firstWithSource?->attribution;
+        }
+
         return [
             'user_id' => $userId,
             'source' => $pendingOrderId !== null ? 'pending_order' : 'cart',
             'order_id' => $pendingOrderId,
+            'traffic_source' => $trafficSource,
+            'attribution' => $attribution,
             'customer_name' => $isGuest ? 'Guest' : ($user->name ?? 'Customer'),
             'email' => $user->email ?? null,
             'is_guest' => $isGuest,

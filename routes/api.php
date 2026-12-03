@@ -147,6 +147,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('/get_profile/{id?}', [UserController::class, 'getProfile']);
         // for all orders
         Route::post('/fetch_all', [OrderController::class, 'fetchOrders']); // List all orders for admin
+        Route::post('/orders/export-excel', [OrderController::class, 'exportExcel']);
         Route::get('/fetch_order_detail/{id}', [OrderController::class, 'fetchOrderDetails']); //Fetch order detail for admin
         Route::post('/orders/admin-create', [OrderController::class, 'adminStore']); // Prepaid order without Razorpay
         Route::post('/status/{id}/update', [InvoiceController::class, 'updateOrderStatus']); // updated order status
@@ -235,6 +236,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('/notifications/preview', [NotificationTemplateController::class, 'preview']);
         Route::post('/notifications/clear-logs', [NotificationTemplateController::class, 'clearLogs']);
         Route::get('/abandoned-carts', [AbandonedCartController::class, 'index']);
+        Route::get('/abandoned-carts/export-excel', [AbandonedCartController::class, 'exportExcel']);
 
         Route::prefix('settings')->group(function () {
             Route::get('/', [SettingController::class, 'index']);

@@ -238,6 +238,20 @@ class OrderController extends Controller
                 return response()->json(['message' => 'Failed to create Razorpay order.'], 500);
             }
 
+            $attr = \App\Support\TrafficAttribution::fromRequest($request);
+            if ($attr['source'] === null) {
+                $cartWithAttr = CartModel::where('user_id', (string) $user_id)
+                    ->whereNotNull('source')
+                    ->orderByDesc('updated_at')
+                    ->first(['source', 'attribution']);
+                if ($cartWithAttr) {
+                    $attr = [
+                        'source' => $cartWithAttr->source,
+                        'attribution' => $cartWithAttr->attribution,
+                    ];
+                }
+            }
+
             // Create the order record
             $order = OrderModel::create([
                 'user_id' => $user_id,
@@ -245,6 +259,8 @@ class OrderController extends Controller
                 'shipping_charge' => $shippingCharge, // if you have this column (recommended)
                 'coupon_code' => $coupon?->coupon_code,
                 'discount_amount' => round((float) $discountAmount, 2),
+                'source' => $attr['source'],
+                'attribution' => $attr['attribution'],
                 'status' => $orderStatus,
                 'payment_status' => $paymentStatus,
                 'shipping_address' => $request->input('shipping_address'),
@@ -1526,6 +1542,74 @@ class OrderController extends Controller
     }
 
     // for all orders
+    public function exportExcel(Request $request)
+    {
+        $exportRequest = $request->duplicate(null, array_merge($request->all(), [
+            'limit' => 5000,
+            'offset' => 0,
+            'export' => true,
+        ]));
+        $response = $this->fetchOrders($exportRequest);
+        if ($response->getStatusCode() !== 200) {
+            return $response;
+        }
+
+        $payload = $response->getData(true);
+        $records = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+
+        $headers = [
+            'Order #',
+            'Placed At',
+            'Customer Name',
+            'Email',
+            'Mobile',
+            'User Type',
+            'Amount (INR)',
+            'Order Status',
+            'Payment Status',
+            'Source',
+            'Campaign',
+            'Shipment Status',
+            'Courier',
+            'AWB',
+            'Booked At',
+            'Courier Ref',
+        ];
+
+        $rows = [];
+        foreach ($records as $o) {
+            $rows[] = [
+                (int) ($o['id'] ?? 0),
+                ! empty($o['created_at'])
+                    ? \Carbon\Carbon::parse($o['created_at'])->timezone(config('app.timezone'))->format('d M Y, h:i A')
+                    : '',
+                (string) ($o['user']['name'] ?? ''),
+                (string) ($o['user']['email'] ?? ''),
+                (string) ($o['user']['mobile'] ?? ''),
+                (string) ($o['user']['role'] ?? ''),
+                (float) ($o['total_amount'] ?? 0),
+                (string) ($o['status'] ?? ''),
+                (string) ($o['payment_status'] ?? ''),
+                (string) ($o['source'] ?? ''),
+                (string) ($o['attribution']['utm_campaign'] ?? ''),
+                (string) ($o['shipment']['status'] ?? 'pending'),
+                (string) ($o['shipment']['courier'] ?? ''),
+                (string) ($o['shipment']['awb_no'] ?? ''),
+                ! empty($o['shipment']['booked_at'])
+                    ? \Carbon\Carbon::parse($o['shipment']['booked_at'])->timezone(config('app.timezone'))->format('d M Y, h:i A')
+                    : '',
+                (string) ($o['shipment']['courier_reference'] ?? ''),
+            ];
+        }
+
+        return \App\Support\SimpleXlsx::download(
+            'haneri-orders-' . now()->format('Y-m-d') . '.xlsx',
+            'Orders',
+            $headers,
+            $rows
+        );
+    }
+
     public function fetchOrders(Request $request)
     {
         try {
@@ -1543,7 +1627,8 @@ class OrderController extends Controller
             // 2) Inputs (with sane defaults / guards)
             $limit  = (int) $request->input('limit', 10);
             $offset = (int) $request->input('offset', 0);
-            $limit  = $limit > 0 ? min($limit, 100) : 10;          // cap to 100
+            $maxLimit = $request->boolean('export') ? 5000 : 100;
+            $limit  = $limit > 0 ? min($limit, $maxLimit) : 10;
             $offset = $offset >= 0 ? $offset : 0;
 
             $orderId     = $request->input('order_id');
@@ -1681,6 +1766,8 @@ class OrderController extends Controller
                     'status'            => $o->status,
                     'payment_status'    => $o->payment_status,
                     'shipping_address'  => $o->shipping_address,
+                    'source'            => $o->source,
+                    'attribution'       => $o->attribution,
                     'razorpay_order_id' => $o->razorpay_order_id,
                     'created_at'        => optional($o->created_at)->toIso8601String(),
                     'user'              => $o->relationLoaded('user') && $o->user ? [

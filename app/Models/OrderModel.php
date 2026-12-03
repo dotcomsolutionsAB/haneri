@@ -18,6 +18,8 @@ class OrderModel extends Model
         'payment_status',
         'delivery_status',
         'shipping_address',
+        'source',
+        'attribution',
         'shipping_charge',
         'coupon_code',
         'discount_amount',
@@ -29,6 +31,7 @@ class OrderModel extends Model
     protected $casts = [
         'mail_sent_at' => 'datetime',
         'admin_whatsapp_sent_at' => 'datetime',
+        'attribution' => 'array',
     ];
 
      /**

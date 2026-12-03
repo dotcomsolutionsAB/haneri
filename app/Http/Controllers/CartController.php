@@ -72,9 +72,15 @@ class CartController extends Controller
             })
             ->first();
 
+        $attr = \App\Support\TrafficAttribution::fromRequest($request);
+
         if ($existingCartItem) {
             // Update the quantity
             $existingCartItem->quantity += $request->input('quantity');
+            if (empty($existingCartItem->source) && $attr['source']) {
+                $existingCartItem->source = $attr['source'];
+                $existingCartItem->attribution = $attr['attribution'];
+            }
             $existingCartItem->save();
             $cart = $existingCartItem;
         } else {
@@ -84,6 +90,8 @@ class CartController extends Controller
                 'product_id' => $request->input('product_id'),
                 'variant_id' => $request->input('variant_id', null),
                 'quantity' => $request->input('quantity'),
+                'source' => $attr['source'],
+                'attribution' => $attr['attribution'],
             ]);
         }
 
@@ -179,8 +187,13 @@ class CartController extends Controller
                     ->lockForUpdate()
                     ->first();
 
+                $attr = \App\Support\TrafficAttribution::fromRequest($request);
                 if ($existing) {
                     $existing->quantity += $qty;
+                    if (empty($existing->source) && $attr['source']) {
+                        $existing->source = $attr['source'];
+                        $existing->attribution = $attr['attribution'];
+                    }
                     $existing->save();
                 } else {
                     CartModel::create([
@@ -188,6 +201,8 @@ class CartController extends Controller
                         'product_id' => $productId,
                         'variant_id' => $variantId,
                         'quantity'   => $qty,
+                        'source'     => $attr['source'],
+                        'attribution'=> $attr['attribution'],
                     ]);
                 }
             }

@@ -66,7 +66,7 @@ class CorsMiddleware
         }
 
         header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
-        header("Access-Control-Allow-Headers: Origin, Content-Type, Accept, Authorization, X-Requested-With, X-CSRF-TOKEN");
+        header("Access-Control-Allow-Headers: Origin, Content-Type, Accept, Authorization, X-Requested-With, X-CSRF-TOKEN, X-Attribution");
         header("Access-Control-Allow-Credentials: true");
 
         // Handle preflight requests
