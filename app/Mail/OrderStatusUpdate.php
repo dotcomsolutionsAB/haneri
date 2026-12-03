@@ -41,11 +41,10 @@ class OrderStatusUpdate extends Mailable
         $this->status = $status;
         $this->payment_status = $payment_status;
 
-        // Get site details directly from .env
-        $this->siteName = env('APP_NAME', 'Haneri');  // Default to 'Haneri' if not set
-        $this->frontendUrl = env('APP_FRONTEND_URL', 'https://haneri.com');  // Default to your frontend URL if not set
-        $this->supportEmail    = env('MAIL_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS'));
-        $this->techSupportEmail= env('MAIL_TECH_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS'));
+        $this->siteName = (string) env('APP_NAME', 'Haneri');
+        $this->frontendUrl = (string) env('APP_FRONTEND_URL', 'https://haneri.com');
+        $this->supportEmail = (string) (env('MAIL_SUPPORT_EMAIL') ?: env('MAIL_FROM_ADDRESS') ?: config('mail.from.address', 'info@haneri.com'));
+        $this->techSupportEmail = (string) (env('MAIL_TECH_SUPPORT_EMAIL') ?: env('MAIL_FROM_ADDRESS') ?: config('mail.from.address', 'info@haneri.com'));
 
         // Find invoice if it exists
         $this->invoice = null;

@@ -960,10 +960,15 @@ class DelhiveryService
             ? $seller['address']
             : (string) ($orderData['seller_address'] ?? '');
 
+        $totalQuantity = 0;
+        foreach ($packages as $pkg) {
+            $totalQuantity += max(1, (int) ($pkg['quantity'] ?? 1));
+        }
+        $isMps = $multi && $masterWaybill !== null;
+
         $shipments = [];
         foreach ($packages as $index => $package) {
             $weightKg = (float) ($package['weight'] ?? ($orderData['weight'] ?? 1));
-            // Per-box invoice value. Never send 0 — Delhivery labels show ₹0.1.
             $boxAmount = round((float) ($money[$index]['total_amount'] ?? 0), 2);
             $boxCod = round((float) ($money[$index]['cod_amount'] ?? 0), 2);
             if ($multi && $boxAmount < 1 && $orderTotal >= count($packages)) {
@@ -972,6 +977,20 @@ class DelhiveryService
             if ($boxAmount < 1 && $orderTotal >= 1) {
                 $boxAmount = max(1.0, round($orderTotal / max(1, count($packages)), 2));
             }
+
+            // In Delhivery MPS, Delhivery always overrides child AWB values to ₹0.1
+            // and uses the Master AWB (index 0) as the invoice total and item count
+            // for the entire multi-box shipment.
+            $rowTotalAmount = ($isMps && $index === 0 && $orderTotal > 0) ? $orderTotal : $boxAmount;
+            $rowCodAmount = ($isMps && $index === 0) ? $orderCod : $boxCod;
+            $rowQuantity = ($isMps && $index === 0)
+                ? max(1, $totalQuantity)
+                : max(1, (int) ($package['quantity'] ?? 1));
+            $rowDesc = ($isMps && $index === 0 && !empty($orderData['products_description']))
+                ? (string) $orderData['products_description']
+                : ($package['products_description']
+                    ?? $package['products_desc']
+                    ?? ($orderData['products_description'] ?? ''));
 
             $row = [
                 'name'            => $orderData['customer_name'],
@@ -984,16 +1003,14 @@ class DelhiveryService
                 // Same order id for every box in an MPS/Cargo shipment (Delhivery contract).
                 'order'           => $baseOrderNo,
                 'payment_mode'    => $orderData['payment_mode'],
-                'products_desc'   => $package['products_description']
-                    ?? $package['products_desc']
-                    ?? ($orderData['products_description'] ?? ''),
-                'cod_amount'      => (string) $boxCod,
-                'total_amount'    => (string) $boxAmount,
+                'products_desc'   => $rowDesc,
+                'cod_amount'      => (string) $rowCodAmount,
+                'total_amount'    => (string) $rowTotalAmount,
                 'order_date'      => $orderData['order_date'],
                 'seller_add'      => $sellerAddress,
                 'seller_name'     => $sellerName,
                 'seller_inv'      => $sellerInvoice,
-                'quantity'        => max(1, (int) ($package['quantity'] ?? 1)),
+                'quantity'        => $rowQuantity,
                 'weight'          => self::kgToDelhiveryGrams($weightKg),
                 'shipping_mode'   => $orderData['shipping_mode'] ?? 'Surface',
                 'service_level'   => $orderData['service_level'] ?? 'normal',

@@ -102,8 +102,11 @@ class DelhiveryMpsBookingTest extends TestCase
         $this->assertSame('39-R2', $shipments[1]['order']);
         $this->assertSame('HAN-INV-0039', $shipments[0]['seller_inv']);
         $this->assertSame('HAN-INV-0039', $shipments[1]['seller_inv']);
-        $this->assertSame('8495', $shipments[0]['total_amount']);
+        // Master AWB carries the full order invoice value and total item quantity for MPS.
+        $this->assertSame('16990', $shipments[0]['total_amount']);
+        $this->assertSame(2, $shipments[0]['quantity']);
         $this->assertSame('8495', $shipments[1]['total_amount']);
+        $this->assertSame(1, $shipments[1]['quantity']);
         $this->assertSame('MPS', $shipments[0]['shipment_type']);
         $this->assertSame('36348510000486', $shipments[0]['master_id']);
         $this->assertSame('36348510000486', $shipments[1]['master_id']);
