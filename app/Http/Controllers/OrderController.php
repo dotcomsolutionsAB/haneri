@@ -1388,22 +1388,48 @@ class OrderController extends Controller
                 $orderUser = $order->user;
 
                 if ($orderUser && ! empty($orderUser->email)) {
-                    try {
-                        Mail::to($orderUser->email)->send(new OrderStatusUpdate(
+                    $mailable = null;
+                    $mailableClass = OrderStatusUpdate::class;
+                    $mailSubject = 'Order Status Updated - Order #' . $order->id;
+
+                    if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
+                        $note = $oldPaymentStatus === 'paid'
+                            ? 'Your refund will be initiated shortly to your original payment method.'
+                            : 'No payment was charged for this order.';
+                        $mailable = new \App\Mail\OrderCancelledMail($order, $orderUser, $note);
+                        $mailableClass = \App\Mail\OrderCancelledMail::class;
+                        $mailSubject = $mailable->subjectLine();
+                    } elseif (
+                        ($newStatus === 'refunded' && $oldStatus !== 'refunded')
+                        || ($newPaymentStatus === 'refunded' && $oldPaymentStatus !== 'refunded')
+                    ) {
+                        $mailable = new \App\Mail\OrderRefundedMail($order, $orderUser);
+                        $mailableClass = \App\Mail\OrderRefundedMail::class;
+                        $mailSubject = $mailable->subjectLine();
+                    } elseif ($newPaymentStatus === 'failed' && $oldPaymentStatus !== 'failed') {
+                        $mailable = new \App\Mail\PaymentFailedMail($order, $orderUser);
+                        $mailableClass = \App\Mail\PaymentFailedMail::class;
+                        $mailSubject = $mailable->subjectLine();
+                    } else {
+                        $mailable = new OrderStatusUpdate(
                             $order,
                             $orderUser,
                             (string) $order->status,
                             (string) $order->payment_status
-                        ));
-                        \App\Models\EmailLog::record($orderUser->email, OrderStatusUpdate::class, 'sent', [
+                        );
+                    }
+
+                    try {
+                        Mail::to($orderUser->email)->send($mailable);
+                        \App\Models\EmailLog::record($orderUser->email, $mailableClass, 'sent', [
                             'recipient_user_id' => $orderUser->id,
-                            'subject' => 'Order Status Updated - Order #' . $order->id,
+                            'subject' => $mailSubject,
                         ]);
                     } catch (\Throwable $mailErr) {
-                        \Log::warning('OrderStatusUpdate email failed for order ' . $order->id . ': ' . $mailErr->getMessage());
-                        \App\Models\EmailLog::record($orderUser->email, OrderStatusUpdate::class, 'failed', [
+                        \Log::warning($mailableClass . ' email failed for order ' . $order->id . ': ' . $mailErr->getMessage());
+                        \App\Models\EmailLog::record($orderUser->email, $mailableClass, 'failed', [
                             'recipient_user_id' => $orderUser->id,
-                            'subject' => 'Order Status Updated - Order #' . $order->id,
+                            'subject' => $mailSubject,
                             'error_message' => $mailErr->getMessage(),
                         ]);
                     }

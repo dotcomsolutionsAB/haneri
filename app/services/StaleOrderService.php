@@ -53,24 +53,22 @@ class StaleOrderService
         }
 
         $email = $user->email;
+        $cancelNote = 'This unpaid order was automatically cancelled after the payment window expired.';
         if ($email) {
+            $mailable = new \App\Mail\OrderCancelledMail($order, $user, $cancelNote);
             try {
-                Mail::to($email)->send(new OrderStatusUpdate(
-                    $order,
-                    $user,
-                    $order->status,
-                    $order->payment_status
-                ));
-                EmailLog::record($email, OrderStatusUpdate::class, 'sent', [
+                Mail::to($email)->send($mailable);
+                EmailLog::record($email, \App\Mail\OrderCancelledMail::class, 'sent', [
                     'recipient_user_id' => $user->id,
-                    'subject' => 'Order Status Updated - Order #'.$order->id,
+                    'subject' => $mailable->subjectLine(),
                 ]);
             } catch (\Throwable $e) {
                 Log::error('Stale order cancel email failed: '.$e->getMessage(), [
                     'order_id' => $order->id,
                 ]);
-                EmailLog::record($email, OrderStatusUpdate::class, 'failed', [
+                EmailLog::record($email, \App\Mail\OrderCancelledMail::class, 'failed', [
                     'recipient_user_id' => $user->id,
+                    'subject' => $mailable->subjectLine(),
                     'error_message' => $e->getMessage(),
                 ]);
             }

@@ -163,6 +163,9 @@ class NotificationTemplateController extends Controller
                     [['awb' => '36348510000475', 'url' => 'https://www.delhivery.com/track-v2/package/36348510000475']]
                 ),
                 'order_status_update' => new OrderStatusUpdate($order, $user, 'dispatched', 'paid'),
+                'order_cancelled' => new \App\Mail\OrderCancelledMail($order, $user),
+                'order_refunded' => new \App\Mail\OrderRefundedMail($order, $user),
+                'payment_failed' => new \App\Mail\PaymentFailedMail($order, $user),
                 'abandoned_cart' => new AbandonedCartMail(
                     $user,
                     $items,
@@ -509,6 +512,30 @@ class NotificationTemplateController extends Controller
                 'name' => 'ShipmentMilestoneMail',
                 'title' => 'Shipment Tracking Update',
                 'trigger' => 'Delhivery / Shiprocket AWB milestone (Dispatched, OFD, Delivered, Undelivered, RTO)',
+                'audience' => 'Customer',
+            ],
+            [
+                'key' => 'order_cancelled',
+                'mailable' => \App\Mail\OrderCancelledMail::class,
+                'name' => 'OrderCancelledMail',
+                'title' => 'Order Cancelled',
+                'trigger' => 'Order cancelled by customer, admin, or 48h unpaid timeout',
+                'audience' => 'Customer',
+            ],
+            [
+                'key' => 'order_refunded',
+                'mailable' => \App\Mail\OrderRefundedMail::class,
+                'name' => 'OrderRefundedMail',
+                'title' => 'Order Refunded',
+                'trigger' => 'Order or payment status updated to Refunded',
+                'audience' => 'Customer',
+            ],
+            [
+                'key' => 'payment_failed',
+                'mailable' => \App\Mail\PaymentFailedMail::class,
+                'name' => 'PaymentFailedMail',
+                'title' => 'Payment Failed',
+                'trigger' => 'Razorpay payment fails (callback, webhook, or admin status)',
                 'audience' => 'Customer',
             ],
             [

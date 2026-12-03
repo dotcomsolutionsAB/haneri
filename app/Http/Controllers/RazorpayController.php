@@ -394,22 +394,18 @@ class RazorpayController extends Controller
         }
 
         if (! empty($orderUser->email)) {
+            $mailable = new \App\Mail\PaymentFailedMail($order, $orderUser);
             try {
-                Mail::to($orderUser->email)->send(new \App\Mail\OrderStatusUpdate(
-                    $order,
-                    $orderUser,
-                    (string) $order->status,
-                    'failed'
-                ));
-                EmailLog::record($orderUser->email, \App\Mail\OrderStatusUpdate::class, 'sent', [
+                Mail::to($orderUser->email)->send($mailable);
+                EmailLog::record($orderUser->email, \App\Mail\PaymentFailedMail::class, 'sent', [
                     'recipient_user_id' => $orderUser->id,
-                    'subject' => 'Order Status Updated - Order #' . $order->id,
+                    'subject' => $mailable->subjectLine(),
                 ]);
             } catch (\Throwable $e) {
                 Log::warning('Payment failed email error for order ' . $order->id . ': ' . $e->getMessage());
-                EmailLog::record($orderUser->email, \App\Mail\OrderStatusUpdate::class, 'failed', [
+                EmailLog::record($orderUser->email, \App\Mail\PaymentFailedMail::class, 'failed', [
                     'recipient_user_id' => $orderUser->id,
-                    'subject' => 'Order Status Updated - Order #' . $order->id,
+                    'subject' => $mailable->subjectLine(),
                     'error_message' => $e->getMessage(),
                 ]);
             }
