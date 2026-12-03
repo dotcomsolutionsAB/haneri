@@ -39,5 +39,11 @@ class AppServiceProvider extends ServiceProvider
             ->by('otp-request|' . MobileHelper::normalize((string) $request->input('mobile'))));
         RateLimiter::for('otp-verify', fn (Request $request) => Limit::perMinute(8)
             ->by('otp-verify|' . MobileHelper::normalize((string) $request->input('mobile'))));
+
+        try {
+            \App\Http\Controllers\SettingController::applyEmailConfig();
+        } catch (\Throwable $e) {
+            // Ignore when database/settings table is not yet available (e.g. during migrations).
+        }
     }
 }

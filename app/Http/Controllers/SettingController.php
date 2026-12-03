@@ -8,6 +8,7 @@ use App\Models\SettingModel;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class SettingController extends Controller
@@ -19,6 +20,7 @@ class SettingController extends Controller
     public const ORDER_ALERTS_KEY = 'order_alerts';
     public const SHIPROCKET_KEY = 'shiprocket';
     public const SALES_INVOICE_KEY = 'sales_invoice';
+    public const EMAIL_KEY = 'email';
 
     /**
      * Fetch all settings (Admin only)
@@ -596,6 +598,191 @@ class SettingController extends Controller
         }
 
         return $empty;
+    }
+
+    public function showEmail(): JsonResponse
+    {
+        $config = self::emailConfig();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Email settings fetched successfully.',
+            'data' => [
+                'mailer' => $config['mailer'],
+                'host' => $config['host'],
+                'port' => $config['port'],
+                'encryption' => $config['encryption'],
+                'username' => $config['username'],
+                'password_set' => $config['password'] !== '',
+                'from_address' => $config['from_address'],
+                'from_name' => $config['from_name'],
+                'verify_peer' => $config['verify_peer'],
+                'configured' => $config['host'] !== '' && $config['from_address'] !== '',
+            ],
+        ]);
+    }
+
+    public function updateEmail(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'mailer' => 'required|in:smtp,log',
+            'host' => 'required|string|max:255',
+            'port' => 'required|integer|min:1|max:65535',
+            'encryption' => 'required|in:tls,ssl,none',
+            'username' => 'nullable|string|max:255',
+            'password' => 'nullable|string|max:255',
+            'from_address' => 'required|email|max:255',
+            'from_name' => 'required|string|max:255',
+            'verify_peer' => 'sometimes|boolean',
+        ]);
+
+        $current = self::emailConfig();
+        $password = self::nullableTrim($data['password'] ?? null) ?? $current['password'];
+
+        $payload = [
+            'mailer' => $data['mailer'],
+            'host' => trim($data['host']),
+            'port' => (int) $data['port'],
+            'encryption' => $data['encryption'],
+            'username' => self::nullableTrim($data['username'] ?? null) ?? '',
+            'password' => $password,
+            'from_address' => trim($data['from_address']),
+            'from_name' => trim($data['from_name']),
+            'verify_peer' => array_key_exists('verify_peer', $data) ? (bool) $data['verify_peer'] : $current['verify_peer'],
+        ];
+
+        SettingModel::updateOrCreate(
+            ['key' => self::EMAIL_KEY],
+            ['value' => json_encode($payload)]
+        );
+
+        self::applyEmailConfig($payload);
+        Mail::purge();
+
+        return $this->showEmail();
+    }
+
+    public function sendTestEmail(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'to' => 'required|email|max:255',
+        ]);
+
+        $config = self::emailConfig();
+        self::applyEmailConfig($config);
+        Mail::purge();
+
+        $to = trim($data['to']);
+        $body = implode("\n", [
+            'This is a test email from Haneri Admin.',
+            '',
+            'Sent at: ' . now()->toDateTimeString(),
+            'Mailer: ' . $config['mailer'],
+            'SMTP Host: ' . $config['host'] . ':' . $config['port'] . ' (' . $config['encryption'] . ')',
+            'From: ' . $config['from_name'] . ' <' . $config['from_address'] . '>',
+        ]);
+
+        try {
+            Mail::raw($body, function ($message) use ($to) {
+                $message->to($to)->subject('Haneri — Test Email');
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => "Test email sent to {$to}.",
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to send test email: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * @return array{mailer:string,host:string,port:int,encryption:string,username:string,password:string,from_address:string,from_name:string,verify_peer:bool}
+     */
+    public static function emailConfig(): array
+    {
+        $defaults = [
+            'mailer' => (string) config('mail.default', 'smtp'),
+            'host' => (string) config('mail.mailers.smtp.host', ''),
+            'port' => (int) config('mail.mailers.smtp.port', 587),
+            'encryption' => (string) (config('mail.mailers.smtp.encryption') ?: 'none'),
+            'username' => (string) (config('mail.mailers.smtp.username') ?? ''),
+            'password' => (string) (config('mail.mailers.smtp.password') ?? ''),
+            'from_address' => (string) config('mail.from.address', ''),
+            'from_name' => (string) config('mail.from.name', 'Haneri'),
+            'verify_peer' => (bool) config('mail.mailers.smtp.stream.ssl.verify_peer', true),
+        ];
+
+        $row = SettingModel::where('key', self::EMAIL_KEY)->first();
+        if (! $row || empty($row->value)) {
+            return $defaults;
+        }
+
+        $decoded = json_decode($row->value, true);
+        if (! is_array($decoded)) {
+            return $defaults;
+        }
+
+        return [
+            'mailer' => in_array($decoded['mailer'] ?? '', ['smtp', 'log'], true) ? $decoded['mailer'] : $defaults['mailer'],
+            'host' => trim((string) ($decoded['host'] ?? $defaults['host'])),
+            'port' => (int) ($decoded['port'] ?? $defaults['port']),
+            'encryption' => in_array($decoded['encryption'] ?? '', ['tls', 'ssl', 'none'], true) ? $decoded['encryption'] : $defaults['encryption'],
+            'username' => trim((string) ($decoded['username'] ?? $defaults['username'])),
+            'password' => (string) ($decoded['password'] ?? $defaults['password']),
+            'from_address' => trim((string) ($decoded['from_address'] ?? $defaults['from_address'])),
+            'from_name' => trim((string) ($decoded['from_name'] ?? $defaults['from_name'])),
+            'verify_peer' => array_key_exists('verify_peer', $decoded) ? (bool) $decoded['verify_peer'] : $defaults['verify_peer'],
+        ];
+    }
+
+    /**
+     * Apply saved email settings to Laravel's runtime mail config.
+     *
+     * @param  array<string, mixed>|null  $override
+     */
+    public static function applyEmailConfig(?array $override = null): void
+    {
+        if ($override === null) {
+            $row = SettingModel::where('key', self::EMAIL_KEY)->first();
+            if (! $row || empty($row->value)) {
+                return;
+            }
+            $config = self::emailConfig();
+        } else {
+            $config = $override;
+        }
+
+        $encryption = $config['encryption'] === 'none' ? null : $config['encryption'];
+        $port = (int) $config['port'];
+        $scheme = ($encryption === 'ssl' || $port === 465) ? 'smtps' : 'smtp';
+        $verifyPeer = (bool) ($config['verify_peer'] ?? true);
+
+        $mailUrl = null;
+        if (! $verifyPeer) {
+            $auth = $config['username'] !== ''
+                ? rawurlencode($config['username']) . ($config['password'] !== '' ? ':' . rawurlencode($config['password']) : '') . '@'
+                : '';
+            $mailUrl = sprintf('%s://%s%s:%d?verify_peer=0', $scheme, $auth, $config['host'], $port);
+        }
+
+        config([
+            'mail.default' => $config['mailer'],
+            'mail.mailers.smtp.scheme' => $scheme,
+            'mail.mailers.smtp.url' => $mailUrl,
+            'mail.mailers.smtp.host' => $config['host'],
+            'mail.mailers.smtp.port' => $port,
+            'mail.mailers.smtp.encryption' => $encryption,
+            'mail.mailers.smtp.username' => $config['username'] !== '' ? $config['username'] : null,
+            'mail.mailers.smtp.password' => $config['password'] !== '' ? $config['password'] : null,
+            'mail.mailers.smtp.stream.ssl.verify_peer' => $verifyPeer,
+            'mail.mailers.smtp.stream.ssl.verify_peer_name' => $verifyPeer,
+            'mail.from.address' => $config['from_address'],
+            'mail.from.name' => $config['from_name'],
+        ]);
     }
 
     private static function nullableTrim(mixed $value): ?string

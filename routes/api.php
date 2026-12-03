@@ -245,6 +245,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
             Route::put('/order-alerts', [SettingController::class, 'updateOrderAlerts']);
             Route::get('/shiprocket', [SettingController::class, 'showShiprocket']);
             Route::put('/shiprocket', [SettingController::class, 'updateShiprocket']);
+            Route::get('/email', [SettingController::class, 'showEmail']);
+            Route::put('/email', [SettingController::class, 'updateEmail']);
+            Route::post('/email/test', [SettingController::class, 'sendTestEmail']);
             Route::put('/{key}', [SettingController::class, 'update']);
         });
     });
