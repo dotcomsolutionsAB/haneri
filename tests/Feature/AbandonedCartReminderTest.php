@@ -180,8 +180,8 @@ class AbandonedCartReminderTest extends TestCase
         OrderModel::create([
             'user_id' => $user->id,
             'total_amount' => 100,
-            'status' => 'pending',
-            'payment_status' => 'pending',
+            'status' => 'processing',
+            'payment_status' => 'paid',
             'shipping_address' => 'Noida',
             'created_at' => now()->subHour(),
             'updated_at' => now()->subHour(),
@@ -190,6 +190,50 @@ class AbandonedCartReminderTest extends TestCase
         Artisan::call('carts:remind-abandoned');
 
         Mail::assertNothingSent();
+    }
+
+    public function test_unpaid_pending_order_sends_abandoned_cart_email_and_restores_items(): void
+    {
+        [$user, $variant] = $this->catalog();
+
+        $order = OrderModel::create([
+            'user_id' => $user->id,
+            'total_amount' => 4500,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'shipping_address' => 'Noida',
+        ]);
+        $order->timestamps = false;
+        $order->created_at = now()->subHours(2);
+        $order->updated_at = now()->subHours(2);
+        $order->save();
+        \App\Models\OrderItemModel::create([
+            'order_id' => $order->id,
+            'product_id' => $variant->product_id,
+            'variant_id' => $variant->id,
+            'quantity' => 2,
+            'price' => 2250,
+        ]);
+
+        Artisan::call('carts:remind-abandoned');
+
+        $restoreUrl = '';
+        Mail::assertSent(AbandonedCartMail::class, function (AbandonedCartMail $mail) use ($user, &$restoreUrl) {
+            $restoreUrl = $mail->cartUrl;
+            return $mail->hasTo($user->email) && $mail->stage === 1 && count($mail->items) === 1;
+        });
+
+        parse_str((string) parse_url($restoreUrl, PHP_URL_QUERY), $query);
+        $this->assertNotEmpty($query['restore'] ?? '');
+
+        \Laravel\Sanctum\Sanctum::actingAs($user);
+        $this->postJson('/api/cart/restore', ['token' => $query['restore']])
+            ->assertOk()
+            ->assertJsonPath('data.restored', 1);
+
+        $cartLine = \App\Models\CartModel::where('user_id', (string) $user->id)->first();
+        $this->assertNotNull($cartLine);
+        $this->assertSame(2, (int) $cartLine->quantity);
     }
 
     public function test_editing_the_cart_starts_the_sequence_again(): void

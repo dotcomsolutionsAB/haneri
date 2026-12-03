@@ -53,8 +53,8 @@ class AbandonedCartService
     public function sendDueReminders(): int
     {
         $sent = 0;
-        foreach ($this->groups() as $group) {
-            if ($this->remind($group->user_id, Carbon::parse($group->last_activity))) {
+        foreach ($this->combinedGroups() as $group) {
+            if ($this->remind($group['user_id'], $group['last_activity'], $group['order_id'])) {
                 $sent++;
             }
         }
@@ -68,13 +68,47 @@ class AbandonedCartService
     public function rows(): array
     {
         $rows = [];
-        foreach ($this->groups() as $group) {
-            $rows[] = $this->present($group->user_id, Carbon::parse($group->last_activity));
+        foreach ($this->combinedGroups() as $group) {
+            $rows[] = $this->present($group['user_id'], $group['last_activity'], $group['order_id']);
         }
 
         usort($rows, fn ($a, $b) => strcmp($b['last_activity'], $a['last_activity']));
 
         return $rows;
+    }
+
+    /**
+     * Merge abandoned cart users with users who left an order unpaid at checkout.
+     *
+     * @return array<int, array{user_id: string, last_activity: Carbon, order_id: ?int}>
+     */
+    private function combinedGroups(): array
+    {
+        $byUser = [];
+
+        foreach ($this->groups() as $group) {
+            $uid = (string) $group->user_id;
+            $byUser[$uid] = [
+                'user_id' => $uid,
+                'last_activity' => Carbon::parse($group->last_activity),
+                'order_id' => null,
+            ];
+        }
+
+        foreach ($this->pendingOrderGroups() as $order) {
+            $uid = (string) $order->user_id;
+            $activity = Carbon::parse($order->updated_at ?? $order->created_at);
+            if (isset($byUser[$uid]) && $byUser[$uid]['last_activity']->gte($activity)) {
+                continue;
+            }
+            $byUser[$uid] = [
+                'user_id' => $uid,
+                'last_activity' => $activity,
+                'order_id' => (int) $order->id,
+            ];
+        }
+
+        return array_values($byUser);
     }
 
     private function groups()
@@ -87,12 +121,41 @@ class AbandonedCartService
             ->get();
     }
 
+    private function pendingOrderGroups()
+    {
+        $orders = OrderModel::query()
+            ->whereNotNull('user_id')
+            ->where('status', 'pending')
+            ->where(function ($query) {
+                $query->whereNull('payment_status')
+                    ->orWhereNotIn('payment_status', ['paid', 'completed', 'captured']);
+            })
+            ->where('created_at', '<=', now()->subHour())
+            ->where('created_at', '>=', now()->subDays(14))
+            ->whereHas('items')
+            ->orderByDesc('id')
+            ->get(['id', 'user_id', 'created_at', 'updated_at']);
+
+        $latestPerUser = [];
+        foreach ($orders as $order) {
+            $uid = (int) $order->user_id;
+            if ($uid <= 0 || isset($latestPerUser[$uid])) {
+                continue;
+            }
+            $latestPerUser[$uid] = $order;
+        }
+
+        return array_values($latestPerUser);
+    }
+
     /**
      * @return array<string, mixed>
      */
-    private function present(string $userId, Carbon $lastActivity): array
+    private function present(string $userId, Carbon $lastActivity, ?int $pendingOrderId = null): array
     {
-        $lines = $this->lines($userId);
+        $lines = $pendingOrderId !== null
+            ? $this->orderLines($pendingOrderId)
+            : $this->lines($userId);
         $isGuest = !$this->isRegisteredId($userId);
         $user = $isGuest ? null : User::find((int) $userId);
         $ordered = $this->hasOrderSince($userId, $lastActivity);
@@ -131,6 +194,8 @@ class AbandonedCartService
 
         return [
             'user_id' => $userId,
+            'source' => $pendingOrderId !== null ? 'pending_order' : 'cart',
+            'order_id' => $pendingOrderId,
             'customer_name' => $isGuest ? 'Guest' : ($user->name ?? 'Customer'),
             'email' => $user->email ?? null,
             'is_guest' => $isGuest,
@@ -149,7 +214,7 @@ class AbandonedCartService
         ];
     }
 
-    private function remind(string $userId, Carbon $lastActivity): bool
+    private function remind(string $userId, Carbon $lastActivity, ?int $pendingOrderId = null): bool
     {
         if (!$this->isRegisteredId($userId) || $this->hasOrderSince($userId, $lastActivity)) {
             return false;
@@ -175,7 +240,7 @@ class AbandonedCartService
 
         if ($pastDay && !$reminder->second_sent_at) {
             $markFirst = $reminder->first_sent_at === null;
-            if (!$this->send($user, $userId, 2)) {
+            if (!$this->send($user, $userId, 2, $pendingOrderId)) {
                 return false;
             }
             $reminder->coupon_code = $this->lastCouponCode;
@@ -189,7 +254,7 @@ class AbandonedCartService
         }
 
         if ($pastHour && !$reminder->first_sent_at) {
-            if (!$this->send($user, $userId, 1)) {
+            if (!$this->send($user, $userId, 1, $pendingOrderId)) {
                 return false;
             }
             $reminder->first_sent_at = now();
@@ -203,10 +268,15 @@ class AbandonedCartService
 
     private ?string $lastCouponCode = null;
 
-    private function send(User $user, string $userId, int $stage): bool
+    private function send(User $user, string $userId, int $stage, ?int $pendingOrderId = null): bool
     {
         $this->lastCouponCode = null;
-        $lines = $this->lines($userId);
+        $lines = $pendingOrderId !== null
+            ? $this->orderLines($pendingOrderId)
+            : $this->lines($userId);
+        if ($lines->isEmpty()) {
+            return false;
+        }
         $items = [];
         foreach ($lines as $line) {
             $price = $this->sellingPrice($line);
@@ -460,16 +530,25 @@ class AbandonedCartService
         ])->where('user_id', $userId)->get();
     }
 
-    private function sellingPrice(CartModel $line): float
+    private function orderLines(int $orderId)
+    {
+        return \App\Models\OrderItemModel::with([
+            'product:id,name',
+            'variant:id,variant_value,light_option,regular_price,customer_discount',
+        ])->where('order_id', $orderId)->get();
+    }
+
+    private function sellingPrice($line): float
     {
         $variant = $line->variant;
-        if (!$variant) {
-            return 0.0;
-        }
-        $regular = (float) $variant->regular_price;
-        $discount = (float) ($variant->customer_discount ?? 0);
+        if ($variant) {
+            $regular = (float) $variant->regular_price;
+            $discount = (float) ($variant->customer_discount ?? 0);
 
-        return (float) round($regular - ($regular * ($discount / 100)), 0);
+            return (float) round($regular - ($regular * ($discount / 100)), 0);
+        }
+
+        return isset($line->price) ? (float) $line->price : 0.0;
     }
 
     private function hasOrderSince(string $userId, Carbon $lastActivity): bool
@@ -480,6 +559,7 @@ class AbandonedCartService
 
         return OrderModel::query()
             ->where('user_id', (int) $userId)
+            ->where('payment_status', 'paid')
             ->whereNotIn('status', ['cancelled', 'refunded'])
             ->where('created_at', '>=', $lastActivity)
             ->exists();
