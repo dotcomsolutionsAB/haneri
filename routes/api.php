@@ -232,6 +232,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/whatsapp-logs/fetch', [WhatsAppLogController::class, 'fetch']);
         Route::post('/shipment-webhook-logs/fetch', [ShipmentWebhookController::class, 'fetch']);
         Route::get('/notifications/templates', [NotificationTemplateController::class, 'index']);
+        Route::post('/notifications/clear-logs', [NotificationTemplateController::class, 'clearLogs']);
         Route::get('/abandoned-carts', [AbandonedCartController::class, 'index']);
 
         Route::prefix('settings')->group(function () {

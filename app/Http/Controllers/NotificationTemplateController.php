@@ -15,6 +15,7 @@ use App\Mail\WelcomeUserMail;
 use App\Models\EmailLog;
 use App\Models\WhatsAppLog;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
@@ -29,6 +30,32 @@ class NotificationTemplateController extends Controller
                 'whatsapp' => $this->whatsappTemplates(),
                 'email' => $this->emailTemplates(),
             ],
+        ]);
+    }
+
+    public function clearLogs(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'channel' => 'required|in:email,whatsapp,all',
+        ]);
+
+        $channel = $data['channel'];
+        $deleted = ['email' => 0, 'whatsapp' => 0];
+
+        if ($channel === 'email' || $channel === 'all') {
+            $deleted['email'] = EmailLog::query()->delete();
+        }
+
+        if ($channel === 'whatsapp' || $channel === 'all') {
+            $deleted['whatsapp'] = WhatsAppLog::query()->delete();
+        }
+
+        $total = $deleted['email'] + $deleted['whatsapp'];
+
+        return response()->json([
+            'success' => true,
+            'message' => "Cleared {$total} log " . ($total === 1 ? 'entry' : 'entries') . '.',
+            'data' => $deleted,
         ]);
     }
 
