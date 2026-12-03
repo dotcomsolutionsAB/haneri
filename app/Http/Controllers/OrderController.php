@@ -1343,6 +1343,9 @@ class OrderController extends Controller
                 }
             }
 
+            $oldStatus = strtolower((string) $order->status);
+            $oldPaymentStatus = strtolower((string) $order->payment_status);
+
             // 🔹 Update order fields
             if (array_key_exists('status', $validated)) {
                 $order->status = $validated['status'];
@@ -1354,7 +1357,7 @@ class OrderController extends Controller
                 if (
                     $validated['payment_status'] === 'paid'
                     && !array_key_exists('status', $validated)
-                    && strtolower((string) $order->getOriginal('status')) === 'pending'
+                    && $oldStatus === 'pending'
                 ) {
                     $order->status = 'processing';
                 }
@@ -1375,6 +1378,68 @@ class OrderController extends Controller
             }
 
             DB::commit();
+
+            $newStatus = strtolower((string) $order->status);
+            $newPaymentStatus = strtolower((string) $order->payment_status);
+            $statusChanged = $newStatus !== $oldStatus || $newPaymentStatus !== $oldPaymentStatus;
+
+            if ($statusChanged) {
+                $order->loadMissing('user');
+                $orderUser = $order->user;
+
+                if ($orderUser && ! empty($orderUser->email)) {
+                    try {
+                        Mail::to($orderUser->email)->send(new OrderStatusUpdate(
+                            $order,
+                            $orderUser,
+                            (string) $order->status,
+                            (string) $order->payment_status
+                        ));
+                        \App\Models\EmailLog::record($orderUser->email, OrderStatusUpdate::class, 'sent', [
+                            'recipient_user_id' => $orderUser->id,
+                            'subject' => 'Order Status Updated - Order #' . $order->id,
+                        ]);
+                    } catch (\Throwable $mailErr) {
+                        \Log::warning('OrderStatusUpdate email failed for order ' . $order->id . ': ' . $mailErr->getMessage());
+                        \App\Models\EmailLog::record($orderUser->email, OrderStatusUpdate::class, 'failed', [
+                            'recipient_user_id' => $orderUser->id,
+                            'subject' => 'Order Status Updated - Order #' . $order->id,
+                            'error_message' => $mailErr->getMessage(),
+                        ]);
+                    }
+                }
+
+                if ($orderUser && ! empty($orderUser->mobile)) {
+                    if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
+                        $note = $oldPaymentStatus === 'paid'
+                            ? 'Your refund will be initiated shortly to your original payment method.'
+                            : 'No payment was charged for this order.';
+                        \App\services\WhatsAppService::sendOrderCancelled(
+                            (string) $orderUser->mobile,
+                            (string) $orderUser->name,
+                            (string) $order->id,
+                            $note
+                        );
+                    } elseif (
+                        ($newStatus === 'refunded' && $oldStatus !== 'refunded')
+                        || ($newPaymentStatus === 'refunded' && $oldPaymentStatus !== 'refunded')
+                    ) {
+                        \App\services\WhatsAppService::sendOrderRefunded(
+                            (string) $orderUser->mobile,
+                            (string) $orderUser->name,
+                            (string) $order->id,
+                            (float) $order->total_amount
+                        );
+                    } elseif ($newPaymentStatus === 'failed' && $oldPaymentStatus !== 'failed') {
+                        \App\services\WhatsAppService::sendPaymentFailed(
+                            (string) $orderUser->mobile,
+                            (string) $orderUser->name,
+                            (string) $order->id,
+                            (float) $order->total_amount
+                        );
+                    }
+                }
+            }
 
             // ⬇️ VERY IMPORTANT: reload payments so response is fresh
             $order->load('payments');

@@ -48,30 +48,41 @@ class StaleOrderService
     private function notify(OrderModel $order): void
     {
         $user = $order->user;
-        $email = $user?->email;
-        if (! $user || ! $email) {
+        if (! $user) {
             return;
         }
 
-        try {
-            Mail::to($email)->send(new OrderStatusUpdate(
-                $order,
-                $user,
-                $order->status,
-                $order->payment_status
-            ));
-            EmailLog::record($email, OrderStatusUpdate::class, 'sent', [
-                'recipient_user_id' => $user->id,
-                'subject' => 'Order Status Updated - Order #'.$order->id,
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('Stale order cancel email failed: '.$e->getMessage(), [
-                'order_id' => $order->id,
-            ]);
-            EmailLog::record($email, OrderStatusUpdate::class, 'failed', [
-                'recipient_user_id' => $user->id,
-                'error_message' => $e->getMessage(),
-            ]);
+        $email = $user->email;
+        if ($email) {
+            try {
+                Mail::to($email)->send(new OrderStatusUpdate(
+                    $order,
+                    $user,
+                    $order->status,
+                    $order->payment_status
+                ));
+                EmailLog::record($email, OrderStatusUpdate::class, 'sent', [
+                    'recipient_user_id' => $user->id,
+                    'subject' => 'Order Status Updated - Order #'.$order->id,
+                ]);
+            } catch (\Throwable $e) {
+                Log::error('Stale order cancel email failed: '.$e->getMessage(), [
+                    'order_id' => $order->id,
+                ]);
+                EmailLog::record($email, OrderStatusUpdate::class, 'failed', [
+                    'recipient_user_id' => $user->id,
+                    'error_message' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        if (! empty($user->mobile)) {
+            WhatsAppService::sendOrderCancelled(
+                (string) $user->mobile,
+                (string) $user->name,
+                (string) $order->id,
+                'This unpaid order was automatically cancelled after the payment window expired.'
+            );
         }
     }
 }

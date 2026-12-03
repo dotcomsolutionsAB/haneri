@@ -125,6 +125,69 @@ class SyncShipmentWhatsAppTemplates extends Command
                     ],
                 ],
             ],
+            [
+                'name' => (string) config('services.whatsapp.order_cancelled_template', 'haneri_order_cancelled'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} has been cancelled. {{3}} Please reach out to Haneri support if you need any help.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'If you paid online, any eligible refund will be processed shortly.']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'View order',
+                            'url' => $frontendUrl . '/account/orders/{{1}}',
+                            'example' => ['1042'],
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'name' => (string) config('services.whatsapp.order_refunded_template', 'haneri_order_refunded'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, a refund of Rs. {{2}} for your Haneri order #{{3}} has been initiated. Please allow 5-7 business days for it to reflect in your original payment method.',
+                        'example' => ['body_text' => [['Arnav', '16,990', '1042']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'View order',
+                            'url' => $frontendUrl . '/account/orders/{{1}}',
+                            'example' => ['1042'],
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'name' => (string) config('services.whatsapp.payment_failed_template', 'haneri_payment_failed'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, your payment of Rs. {{2}} for Haneri order #{{3}} could not be completed. You can retry payment anytime from your Haneri account.',
+                        'example' => ['body_text' => [['Arnav', '16,990', '1042']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'View order',
+                            'url' => $frontendUrl . '/account/orders/{{1}}',
+                            'example' => ['1042'],
+                        ]],
+                    ],
+                ],
+            ],
         ];
 
         if ($this->option('dry-run')) {

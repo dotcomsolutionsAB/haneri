@@ -109,6 +109,45 @@ class WhatsAppService
         );
     }
 
+    public static function sendOrderCancelled(string $mobile, string $name, string $orderId, string $note = 'If you paid online, any eligible refund will be processed shortly.'): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.order_cancelled_template', 'haneri_order_cancelled'),
+            $mobile,
+            [self::name($name), $orderId, self::param($note, 'If you paid online, any eligible refund will be processed shortly.')],
+            $orderId,
+            'order_cancelled',
+            'order',
+            $orderId
+        );
+    }
+
+    public static function sendOrderRefunded(string $mobile, string $name, string $orderId, float $amount): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.order_refunded_template', 'haneri_order_refunded'),
+            $mobile,
+            [self::name($name), self::money($amount), $orderId],
+            $orderId,
+            'order_refunded',
+            'order',
+            $orderId
+        );
+    }
+
+    public static function sendPaymentFailed(string $mobile, string $name, string $orderId, float $amount): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.payment_failed_template', 'haneri_payment_failed'),
+            $mobile,
+            [self::name($name), self::money($amount), $orderId],
+            $orderId,
+            'payment_failed',
+            'order',
+            $orderId
+        );
+    }
+
     public static function sendShipmentMilestone(
         string $milestone,
         string $mobile,

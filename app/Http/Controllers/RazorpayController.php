@@ -107,13 +107,15 @@ class RazorpayController extends Controller
             Log::warning('Razorpay callback missing params');
 
             // Try to mark order/payment as failed, but don't crash if not found
-            DB::transaction(function () use ($orderId, $razorpayOrderId, $razorpayPaymentId) {
+            $newlyFailedOrder = null;
+            DB::transaction(function () use ($orderId, $razorpayOrderId, $razorpayPaymentId, &$newlyFailedOrder) {
                 if ($orderId) {
                     $order = OrderModel::where('id', $orderId)
                         ->where('razorpay_order_id', $razorpayOrderId)
                         ->first();
 
-                    if ($order) {
+                    if ($order && $order->payment_status !== 'paid') {
+                        $wasFailed = $order->payment_status === 'failed';
                         $order->payment_status = 'failed';   // ENUM: pending, paid, failed, refunded
                         $order->save();
 
@@ -126,9 +128,17 @@ class RazorpayController extends Controller
                             $payment->razorpay_payment_id = $razorpayPaymentId;
                             $payment->save();
                         }
+
+                        if (! $wasFailed) {
+                            $newlyFailedOrder = $order;
+                        }
                     }
                 }
             });
+
+            if ($newlyFailedOrder) {
+                $this->notifyPaymentFailed($newlyFailedOrder);
+            }
 
             return redirect()->away(
                 'https://haneri.com/account/order-complete.php'
@@ -331,7 +341,8 @@ class RazorpayController extends Controller
             return;
         }
 
-        DB::transaction(function () use ($razorpayOrderId, $razorpayPaymentId) {
+        $newlyFailedOrder = null;
+        DB::transaction(function () use ($razorpayOrderId, $razorpayPaymentId, &$newlyFailedOrder) {
             $order = OrderModel::where('razorpay_order_id', $razorpayOrderId)
                 ->lockForUpdate()
                 ->first();
@@ -348,6 +359,7 @@ class RazorpayController extends Controller
                 return;
             }
 
+            $wasFailed = $order->payment_status === 'failed';
             $order->payment_status = 'failed';
             $order->save();
 
@@ -362,7 +374,55 @@ class RazorpayController extends Controller
                 }
                 $payment->save();
             }
+
+            if (! $wasFailed) {
+                $newlyFailedOrder = $order;
+            }
         });
+
+        if ($newlyFailedOrder) {
+            $this->notifyPaymentFailed($newlyFailedOrder);
+        }
+    }
+
+    private function notifyPaymentFailed(OrderModel $order): void
+    {
+        $order->loadMissing('user');
+        $orderUser = $order->user;
+        if (! $orderUser) {
+            return;
+        }
+
+        if (! empty($orderUser->email)) {
+            try {
+                Mail::to($orderUser->email)->send(new \App\Mail\OrderStatusUpdate(
+                    $order,
+                    $orderUser,
+                    (string) $order->status,
+                    'failed'
+                ));
+                EmailLog::record($orderUser->email, \App\Mail\OrderStatusUpdate::class, 'sent', [
+                    'recipient_user_id' => $orderUser->id,
+                    'subject' => 'Order Status Updated - Order #' . $order->id,
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('Payment failed email error for order ' . $order->id . ': ' . $e->getMessage());
+                EmailLog::record($orderUser->email, \App\Mail\OrderStatusUpdate::class, 'failed', [
+                    'recipient_user_id' => $orderUser->id,
+                    'subject' => 'Order Status Updated - Order #' . $order->id,
+                    'error_message' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        if (! empty($orderUser->mobile)) {
+            WhatsAppService::sendPaymentFailed(
+                (string) $orderUser->mobile,
+                (string) $orderUser->name,
+                (string) $order->id,
+                (float) $order->total_amount
+            );
+        }
     }
 
     private function markOrderPaidByRazorpayOrderId(
