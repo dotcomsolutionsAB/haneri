@@ -23,6 +23,7 @@ use App\Http\Controllers\UploadController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\SmsAlertTestController;
 use App\Http\Controllers\ContactFormController;
+use App\Http\Controllers\NotificationTemplateController;
 use App\Http\Controllers\WhatsAppLogController;
 use App\Http\Controllers\ReturnRequestController;
 use App\Http\Controllers\SeoController;
@@ -230,6 +231,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/contact/fetch', [ContactFormController::class, 'fetch']);
         Route::post('/whatsapp-logs/fetch', [WhatsAppLogController::class, 'fetch']);
         Route::post('/shipment-webhook-logs/fetch', [ShipmentWebhookController::class, 'fetch']);
+        Route::get('/notifications/templates', [NotificationTemplateController::class, 'index']);
         Route::get('/abandoned-carts', [AbandonedCartController::class, 'index']);
 
         Route::prefix('settings')->group(function () {

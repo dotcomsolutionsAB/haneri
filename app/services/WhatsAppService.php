@@ -57,6 +57,77 @@ class WhatsAppService
         );
     }
 
+    public static function sendOrderOutForDelivery(string $mobile, string $name, string $orderId, string $courier, string $tracking): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.order_ofd_template', 'haneri_order_out_for_delivery'),
+            $mobile,
+            [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            $orderId,
+            'order_out_for_delivery',
+            'order',
+            $orderId
+        );
+    }
+
+    public static function sendOrderDelivered(string $mobile, string $name, string $orderId, string $courier, string $tracking): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.order_delivered_template', 'haneri_order_delivered'),
+            $mobile,
+            [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            $orderId,
+            'order_delivered',
+            'order',
+            $orderId
+        );
+    }
+
+    public static function sendOrderUndelivered(string $mobile, string $name, string $orderId, string $carrierStatus, string $tracking): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.order_undelivered_template', 'haneri_order_undelivered'),
+            $mobile,
+            [self::name($name), $orderId, self::param($carrierStatus, 'Delivery attempted'), self::param($tracking, 'Tracking pending')],
+            $orderId,
+            'order_undelivered',
+            'order',
+            $orderId
+        );
+    }
+
+    public static function sendOrderReturned(string $mobile, string $name, string $orderId, string $courier, string $tracking): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.order_returned_template', 'haneri_order_returned'),
+            $mobile,
+            [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            $orderId,
+            'order_returned',
+            'order',
+            $orderId
+        );
+    }
+
+    public static function sendShipmentMilestone(
+        string $milestone,
+        string $mobile,
+        string $name,
+        string $orderId,
+        string $courier,
+        string $tracking,
+        string $carrierStatus = ''
+    ): bool {
+        return match ($milestone) {
+            'dispatched' => self::sendOrderDispatched($mobile, $name, $orderId, $courier, $tracking),
+            'out_for_delivery' => self::sendOrderOutForDelivery($mobile, $name, $orderId, $courier, $tracking),
+            'delivered' => self::sendOrderDelivered($mobile, $name, $orderId, $courier, $tracking),
+            'undelivered' => self::sendOrderUndelivered($mobile, $name, $orderId, $carrierStatus, $tracking),
+            'returned' => self::sendOrderReturned($mobile, $name, $orderId, $courier, $tracking),
+            default => false,
+        };
+    }
+
     /**
      * @param  array<int, array{name?:string,variant?:?string,qty?:int}>  $items
      */

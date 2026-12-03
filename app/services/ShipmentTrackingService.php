@@ -179,49 +179,57 @@ class ShipmentTrackingService
 
             $user = $order?->user;
             $email = $user?->email ?: $locked->customer_email;
-            if (! $user || ! $email) {
+            $mobile = (string) ($user?->mobile ?: $locked->customer_phone);
+            $customerName = (string) ($user?->name ?: $locked->customer_name ?: 'Customer');
+
+            if ($user && $email) {
+                $mail = new ShipmentMilestoneMail(
+                    $user,
+                    $order,
+                    $locked,
+                    $milestone,
+                    $status,
+                    $location !== '' ? $location : null,
+                    $when?->timezone(config('app.timezone'))->format('d M Y, h:i A'),
+                    $this->trackingLinks($locked)
+                );
+
+                try {
+                    Mail::to($email)->send($mail);
+                    EmailLog::record($email, ShipmentMilestoneMail::class, 'sent', [
+                        'recipient_user_id' => $user->id,
+                        'subject' => $mail->subjectLine(),
+                        'metadata' => ['order_id' => $order->id, 'milestone' => $milestone],
+                    ]);
+                } catch (\Throwable $e) {
+                    EmailLog::record($email, ShipmentMilestoneMail::class, 'failed', [
+                        'recipient_user_id' => $user->id,
+                        'subject' => $mail->subjectLine(),
+                        'error_message' => $e->getMessage(),
+                        'metadata' => ['order_id' => $order->id, 'milestone' => $milestone],
+                    ]);
+                    Log::error('Shipment milestone email failed', [
+                        'shipment_id' => $locked->id,
+                        'milestone' => $milestone,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            } else {
                 Log::warning('Shipment milestone has no customer email', [
                     'shipment_id' => $locked->id,
                     'milestone' => $milestone,
                 ]);
-                return;
             }
 
-            $mail = new ShipmentMilestoneMail(
-                $user,
-                $order,
-                $locked,
-                $milestone,
-                $status,
-                $location !== '' ? $location : null,
-                $when?->timezone(config('app.timezone'))->format('d M Y, h:i A'),
-                $this->trackingLinks($locked)
-            );
-
-            try {
-                Mail::to($email)->send($mail);
-                EmailLog::record($email, ShipmentMilestoneMail::class, 'sent', [
-                    'recipient_user_id' => $user->id,
-                    'subject' => $mail->subjectLine(),
-                    'metadata' => ['order_id' => $order->id, 'milestone' => $milestone],
-                ]);
-            } catch (\Throwable $e) {
-                EmailLog::record($email, ShipmentMilestoneMail::class, 'failed', [
-                    'recipient_user_id' => $user->id,
-                    'subject' => $mail->subjectLine(),
-                    'error_message' => $e->getMessage(),
-                    'metadata' => ['order_id' => $order->id, 'milestone' => $milestone],
-                ]);
-                throw $e;
-            }
-
-            if ($milestone === 'dispatched') {
-                WhatsAppService::sendOrderDispatched(
-                    (string) ($user->mobile ?: $locked->customer_phone),
-                    (string) $user->name,
+            if ($mobile !== '' && $order) {
+                WhatsAppService::sendShipmentMilestone(
+                    $milestone,
+                    $mobile,
+                    $customerName,
                     (string) $order->id,
                     (string) ($locked->courier ?: 'Courier'),
-                    implode(', ', $this->waybills($locked))
+                    implode(', ', $this->waybills($locked)),
+                    $status
                 );
             }
 
