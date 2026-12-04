@@ -22,3 +22,6 @@ yarn-error.log
 /.vscode
 /.zed
 zzz
+
+# Local env template contains live credentials; never commit
+.env.example
