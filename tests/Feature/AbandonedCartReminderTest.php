@@ -45,7 +45,7 @@ class AbandonedCartReminderTest extends TestCase
         $this->assertNull(CartReminder::where('user_id', (string) $user->id)->value('second_sent_at'));
     }
 
-    public function test_twenty_four_hours_without_a_first_email_sends_only_the_coupon_email(): void
+    public function test_twenty_four_hours_sends_purchase_assistance_without_a_coupon(): void
     {
         [$user, $variant] = $this->catalog();
         $this->cart($user->id, $variant->id, now()->subHours(25));
@@ -53,8 +53,23 @@ class AbandonedCartReminderTest extends TestCase
         Artisan::call('carts:remind-abandoned');
 
         Mail::assertSent(AbandonedCartMail::class, 1);
+        Mail::assertSent(AbandonedCartMail::class, fn (AbandonedCartMail $mail) => $mail->stage === 2 && $mail->couponCode === null);
+        $this->assertSame(0, CouponModel::count());
+        $reminder = CartReminder::where('user_id', (string) $user->id)->first();
+        $this->assertNotNull($reminder->second_sent_at);
+        $this->assertNull($reminder->third_sent_at);
+    }
+
+    public function test_forty_eight_hours_sends_the_discount_with_a_coupon(): void
+    {
+        [$user, $variant] = $this->catalog();
+        $this->cart($user->id, $variant->id, now()->subHours(49));
+
+        Artisan::call('carts:remind-abandoned');
+
+        Mail::assertSent(AbandonedCartMail::class, 1);
         Mail::assertSent(AbandonedCartMail::class, function (AbandonedCartMail $mail) {
-            return $mail->stage === 2 && $mail->discountPercent === 10 && $mail->couponCode !== null;
+            return $mail->stage === 3 && $mail->discountPercent === 10 && $mail->couponCode !== null;
         });
 
         $coupon = CouponModel::first();
@@ -69,7 +84,23 @@ class AbandonedCartReminderTest extends TestCase
         $reminder = CartReminder::where('user_id', (string) $user->id)->first();
         $this->assertNotNull($reminder->first_sent_at);
         $this->assertNotNull($reminder->second_sent_at);
+        $this->assertNotNull($reminder->third_sent_at);
         $this->assertSame($coupon->coupon_code, $reminder->coupon_code);
+    }
+
+    public function test_restore_link_returns_the_offer_coupon_so_the_cart_can_apply_it(): void
+    {
+        [$user, $variant] = $this->catalog();
+        $this->cart($user->id, $variant->id, now()->subHours(49));
+        Artisan::call('carts:remind-abandoned');
+
+        $coupon = CouponModel::first();
+        $token = CartRestoreLink::first()->token;
+
+        Sanctum::actingAs($user);
+        $this->postJson('/api/cart/restore', ['token' => $token])
+            ->assertOk()
+            ->assertJsonPath('data.coupon_code', $coupon->coupon_code);
     }
 
     public function test_the_discount_reminder_is_sent_on_whatsapp_with_the_coupon(): void
@@ -91,14 +122,14 @@ class AbandonedCartReminderTest extends TestCase
 
         [$user, $variant] = $this->catalog();
         $user->update(['mobile' => '9876543210']);
-        $this->cart($user->id, $variant->id, now()->subHours(25));
+        $this->cart($user->id, $variant->id, now()->subHours(49));
 
         Artisan::call('carts:remind-abandoned');
 
         $coupon = CouponModel::first();
         $this->assertNotNull($coupon);
         Mail::assertSent(AbandonedCartMail::class, function (AbandonedCartMail $mail) use ($coupon) {
-            return $mail->stage === 2 && $mail->couponCode === $coupon->coupon_code;
+            return $mail->stage === 3 && $mail->couponCode === $coupon->coupon_code;
         });
         Http::assertSent(function ($request) use ($coupon) {
             if (! str_contains($request->url(), '/messages')) {
@@ -156,7 +187,7 @@ class AbandonedCartReminderTest extends TestCase
             'value' => json_encode(['discount_percent' => 15]),
         ]);
         [$user, $variant] = $this->catalog();
-        $this->cart($user->id, $variant->id, now()->subHours(30));
+        $this->cart($user->id, $variant->id, now()->subHours(50));
 
         Artisan::call('carts:remind-abandoned');
 

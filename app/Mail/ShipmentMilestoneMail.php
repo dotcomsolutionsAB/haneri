@@ -43,11 +43,11 @@ class ShipmentMilestoneMail extends Mailable
     public function subjectLine(): string
     {
         return match ($this->milestone) {
-            'dispatched' => 'Your '.$this->siteName.' order has been dispatched',
-            'out_for_delivery' => 'Your '.$this->siteName.' order is out for delivery',
-            'delivered' => 'Your '.$this->siteName.' order has been delivered',
-            'returned' => 'Your '.$this->siteName.' order is being returned',
-            default => 'Delivery update for your '.$this->siteName.' order',
+            'dispatched' => 'Your Haneri order is on its way!',
+            'out_for_delivery' => 'Your Haneri order is out for delivery today!',
+            'delivered' => 'Your Haneri order has been delivered!',
+            'returned' => 'Important update regarding your Haneri order',
+            default => 'Delivery update for your Haneri order',
         };
     }
 
@@ -70,20 +70,20 @@ class ShipmentMilestoneMail extends Mailable
     {
         return match ($milestone) {
             'dispatched' => [
-                'Your order has been dispatched',
-                'Your order is on the way. Use the tracking number below to follow it.',
+                'Your Haneri order has been dispatched!',
+                'Track your shipment using the link below.',
             ],
             'out_for_delivery' => [
-                'Your order is out for delivery',
-                'The courier is out with your order today.',
+                'Your Haneri order is out for delivery today!',
+                'Please ensure someone is available to receive your order.',
             ],
             'delivered' => [
-                'Your order has been delivered',
-                'The courier has marked this shipment as delivered.',
+                'Your Haneri order has been successfully delivered.',
+                'Thank you for making Haneri a part of your home. Enjoy a new experience of everyday comfort!',
             ],
             'returned' => [
-                'Your order is being returned',
-                'The courier is sending this shipment back. Contact us if you still need it delivered.',
+                'Your Haneri shipment is being returned to our warehouse.',
+                'Please contact our customer support team for further assistance.',
             ],
             default => [
                 'A delivery attempt was unsuccessful',

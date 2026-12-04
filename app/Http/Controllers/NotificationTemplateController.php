@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Mail\AbandonedCartMail;
 use App\Mail\ContactFormSubmittedMail;
+use App\Mail\DeliveryFailedMail;
+use App\Mail\InstallationSupportMail;
+use App\Mail\ReadyForDispatchMail;
 use App\Mail\NewWebsiteOrderMail;
 use App\Mail\OrderPlacedMail;
 use App\Mail\OrderStatusUpdate;
@@ -169,12 +172,20 @@ class NotificationTemplateController extends Controller
                 'abandoned_cart' => new AbandonedCartMail(
                     $user,
                     $items,
-                    2,
+                    3,
                     'HANERI10',
                     10,
                     Carbon::now()->addHours(4),
                     'https://haneri.com/cart'
                 ),
+                'ready_for_dispatch' => new \App\Mail\ReadyForDispatchMail(
+                    $user,
+                    $order,
+                    'Delhivery',
+                    [['awb' => '36348510000475', 'url' => 'https://www.delhivery.com/track-v2/package/36348510000475']]
+                ),
+                'delivery_failed' => new \App\Mail\DeliveryFailedMail($user, $order, 'Delhivery', 'Consignee unavailable'),
+                'installation_support' => new \App\Mail\InstallationSupportMail($user, $order, 'Haneri Aura BLDC Ceiling Fan'),
                 'welcome_user' => new WelcomeUserMail($user, (string) config('app.name', 'Haneri')),
                 'password_reset' => new PasswordResetMail($user, 'Haneri@2026'),
                 'quotation' => new QuotationMail($quotation, $user),
@@ -229,43 +240,43 @@ class NotificationTemplateController extends Controller
             'order_dispatched' => [
                 'name' => (string) config('services.whatsapp.order_dispatched_template', 'haneri_order_dispatched'),
                 'category' => 'UTILITY',
-                'body' => 'Hi {{1}}, your Haneri order #{{2}} has been dispatched via {{3}}. Tracking AWB: {{4}}.',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been dispatched via {{4}}. Tracking AWB: {{5}}. Track your shipment using the link below.',
                 'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
             ],
             'order_out_for_delivery' => [
                 'name' => (string) config('services.whatsapp.order_ofd_template', 'haneri_order_out_for_delivery'),
                 'category' => 'UTILITY',
-                'body' => 'Hi {{1}}, your Haneri order #{{2}} is out for delivery today with {{3}} (AWB: {{4}}). Please keep your phone reachable for the courier.',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is out for delivery today with {{4}} (AWB: {{5}}). Please keep your phone reachable for the courier.',
                 'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
             ],
             'order_delivered' => [
                 'name' => (string) config('services.whatsapp.order_delivered_template', 'haneri_order_delivered'),
                 'category' => 'UTILITY',
-                'body' => 'Hi {{1}}, your Haneri order #{{2}} has been delivered by {{3}} (AWB: {{4}}). Thank you for shopping with Haneri.',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been delivered by {{4}} (AWB: {{5}}). Thank you for shopping with Haneri.',
                 'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
             ],
             'order_undelivered' => [
                 'name' => (string) config('services.whatsapp.order_undelivered_template', 'haneri_order_undelivered'),
                 'category' => 'UTILITY',
-                'body' => 'Hi {{1}}, a delivery attempt for your Haneri order #{{2}} was unsuccessful ({{3}}). Tracking AWB: {{4}}. The courier will attempt delivery again.',
+                'body' => 'Hi {{1}}, a delivery attempt for your Haneri order #{{2}} ({{3}}) was unsuccessful ({{4}}). Tracking AWB: {{5}}. The courier will attempt delivery again.',
                 'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
             ],
             'order_returned' => [
                 'name' => (string) config('services.whatsapp.order_returned_template', 'haneri_order_returned'),
                 'category' => 'UTILITY',
-                'body' => 'Hi {{1}}, your Haneri order #{{2}} is being returned to origin by {{3}} (AWB: {{4}}). Please contact Haneri support if you still need it delivered.',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is being returned to origin by {{4}} (AWB: {{5}}). Please contact Haneri support if you still need it delivered.',
                 'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
             ],
             'order_cancelled' => [
                 'name' => (string) config('services.whatsapp.order_cancelled_template', 'haneri_order_cancelled'),
                 'category' => 'UTILITY',
-                'body' => 'Hi {{1}}, your Haneri order #{{2}} has been cancelled. {{3}} Please reach out to Haneri support if you need any help.',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been cancelled. {{4}} Please reach out to Haneri support if you need any help.',
                 'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
             ],
             'order_refunded' => [
                 'name' => (string) config('services.whatsapp.order_refunded_template', 'haneri_order_refunded'),
                 'category' => 'UTILITY',
-                'body' => 'Hi {{1}}, a refund of Rs. {{2}} for your Haneri order #{{3}} has been initiated. Please allow 5-7 business days for it to reflect in your original payment method.',
+                'body' => 'Hi {{1}}, a refund of Rs. {{2}} for your Haneri order #{{3}} ({{4}}) has been initiated. Please allow 5-7 business days for it to reflect in your original payment method.',
                 'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
             ],
             'payment_failed' => [
@@ -285,6 +296,30 @@ class NotificationTemplateController extends Controller
                 'category' => 'UTILITY',
                 'body' => 'Hi {{1}}, your cart ({{2}}) is still waiting. Use code {{3}} for {{4}} off (valid until {{5}}).',
                 'buttons' => [['type' => 'URL', 'text' => 'Complete order', 'url' => 'https://haneri.com/cart?restore={{1}}']],
+            ],
+            'order_ready_for_dispatch' => [
+                'name' => (string) config('services.whatsapp.order_ready_template', 'haneri_order_ready_for_dispatch'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is ready and awaiting collection by {{4}}. AWB: {{5}}. Tracking updates will become available once the courier processes your shipment.',
+                'buttons' => [['type' => 'URL', 'text' => 'Track your order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'refund_processed' => [
+                'name' => (string) config('services.whatsapp.refund_processed_template', 'haneri_refund_processed'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, your refund of Rs. {{2}} for Haneri order #{{3}} ({{4}}) has been processed. Refund reference: {{5}}. The amount will reflect in your account as per your payment provider\'s processing timeline.',
+                'buttons' => [['type' => 'URL', 'text' => 'View order', 'url' => 'https://haneri.com/account/orders/{{1}}']],
+            ],
+            'cart_assistance' => [
+                'name' => (string) config('services.whatsapp.cart_assistance_template', 'haneri_cart_assistance'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, still considering {{2}}? If you have questions about product features or choosing the right fan, our team is here to help. Resume your purchase whenever you are ready.',
+                'buttons' => [['type' => 'URL', 'text' => 'Resume purchase', 'url' => 'https://haneri.com/cart?restore={{1}}']],
+            ],
+            'installation_support' => [
+                'name' => (string) config('services.whatsapp.installation_support_template', 'haneri_installation_support'),
+                'category' => 'UTILITY',
+                'body' => 'Hi {{1}}, we hope you have received your new Haneri fan! For order #{{2}} ({{3}}), for assistance with installation, product setup or any other queries, please connect with our customer support team. We are happy to help!',
+                'buttons' => [['type' => 'URL', 'text' => 'Contact support', 'url' => 'https://haneri.com/contact']],
             ],
             'admin_order_paid' => [
                 'name' => (string) config('services.whatsapp.admin_order_template', 'haneri_admin_order_paid'),
@@ -438,8 +473,40 @@ class NotificationTemplateController extends Controller
             [
                 'key' => 'cart_coupon',
                 'name' => (string) config('services.whatsapp.cart_coupon_template', 'haneri_cart_offer'),
-                'title' => 'Abandoned Cart Coupon (2nd)',
-                'trigger' => 'Cart left inactive for 24 hours (includes one-time coupon)',
+                'title' => 'Abandoned Cart Offer (3rd)',
+                'trigger' => 'Cart left inactive for 48 hours (includes one-time discount code)',
+                'audience' => 'Customer',
+                'category' => 'UTILITY',
+            ],
+            [
+                'key' => 'cart_assistance',
+                'name' => (string) config('services.whatsapp.cart_assistance_template', 'haneri_cart_assistance'),
+                'title' => 'Abandoned Cart Assistance (2nd)',
+                'trigger' => 'Cart left inactive for 24 hours (no discount)',
+                'audience' => 'Customer',
+                'category' => 'UTILITY',
+            ],
+            [
+                'key' => 'order_ready_for_dispatch',
+                'name' => (string) config('services.whatsapp.order_ready_template', 'haneri_order_ready_for_dispatch'),
+                'title' => 'Ready for Dispatch',
+                'trigger' => 'AWB generated / shipment manifested, before courier pickup',
+                'audience' => 'Customer',
+                'category' => 'UTILITY',
+            ],
+            [
+                'key' => 'refund_processed',
+                'name' => (string) config('services.whatsapp.refund_processed_template', 'haneri_refund_processed'),
+                'title' => 'Refund Processed',
+                'trigger' => 'Razorpay refund.processed webhook (refund confirmed)',
+                'audience' => 'Customer',
+                'category' => 'UTILITY',
+            ],
+            [
+                'key' => 'installation_support',
+                'name' => (string) config('services.whatsapp.installation_support_template', 'haneri_installation_support'),
+                'title' => 'Installation & Support',
+                'trigger' => '5 hours after a shipment is delivered',
                 'audience' => 'Customer',
                 'category' => 'UTILITY',
             ],
@@ -551,7 +618,31 @@ class NotificationTemplateController extends Controller
                 'mailable' => AbandonedCartMail::class,
                 'name' => 'AbandonedCartMail',
                 'title' => 'Abandoned Cart Reminder',
-                'trigger' => 'Cart inactive for 1 hour (1st) and 24 hours with coupon (2nd)',
+                'trigger' => 'Cart inactive for 1 hour (1st), 24 hours purchase assistance (2nd), 48 hours with discount code (3rd)',
+                'audience' => 'Customer',
+            ],
+            [
+                'key' => 'ready_for_dispatch',
+                'mailable' => ReadyForDispatchMail::class,
+                'name' => 'ReadyForDispatchMail',
+                'title' => 'Ready for Dispatch',
+                'trigger' => 'AWB generated / shipment manifested, before courier pickup',
+                'audience' => 'Customer',
+            ],
+            [
+                'key' => 'delivery_failed',
+                'mailable' => DeliveryFailedMail::class,
+                'name' => 'DeliveryFailedMail',
+                'title' => 'Delivery Attempt Failed',
+                'trigger' => 'Delhivery NDR / Shiprocket Undelivered',
+                'audience' => 'Customer',
+            ],
+            [
+                'key' => 'installation_support',
+                'mailable' => InstallationSupportMail::class,
+                'name' => 'InstallationSupportMail',
+                'title' => 'Installation & Support',
+                'trigger' => '5 hours after a shipment is delivered',
                 'audience' => 'Customer',
             ],
             [

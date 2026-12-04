@@ -94,6 +94,8 @@ class CheckoutSchema
             $t->unsignedBigInteger('product_id');
             $t->unsignedBigInteger('variant_id')->nullable();
             $t->integer('quantity');
+            $t->string('source', 80)->nullable();
+            $t->json('attribution')->nullable();
             $t->timestamps();
         });
         Schema::create('t_orders', function (Blueprint $t) {
@@ -111,6 +113,11 @@ class CheckoutSchema
             $t->decimal('discount_amount', 10, 2)->default(0);
             $t->text('shipping_address');
             $t->string('razorpay_order_id')->nullable();
+            $t->string('razorpay_refund_id', 80)->nullable();
+            $t->decimal('refund_amount', 10, 2)->nullable();
+            $t->timestamp('refunded_at')->nullable();
+            $t->string('source', 80)->nullable();
+            $t->json('attribution')->nullable();
             $t->timestamps();
         });
         Schema::create('t_order_items', function (Blueprint $t) {
@@ -218,6 +225,7 @@ class CheckoutSchema
             $t->timestamp('anchor_at')->nullable();
             $t->timestamp('first_sent_at')->nullable();
             $t->timestamp('second_sent_at')->nullable();
+            $t->timestamp('third_sent_at')->nullable();
             $t->string('coupon_code', 100)->nullable();
             $t->timestamps();
         });
@@ -226,6 +234,7 @@ class CheckoutSchema
             $t->string('token', 80)->unique();
             $t->unsignedBigInteger('user_id');
             $t->json('items');
+            $t->string('coupon_code', 60)->nullable();
             $t->timestamp('expires_at');
             $t->timestamps();
         });

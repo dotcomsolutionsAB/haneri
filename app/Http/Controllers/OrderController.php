@@ -1387,7 +1387,12 @@ class OrderController extends Controller
                 $order->loadMissing('user');
                 $orderUser = $order->user;
 
-                if ($orderUser && ! empty($orderUser->email)) {
+                // The Razorpay refund.processed webhook already sent "Refund Processed" for this refund.
+                $refundStatusChanged = ($newStatus === 'refunded' && $oldStatus !== 'refunded')
+                    || ($newPaymentStatus === 'refunded' && $oldPaymentStatus !== 'refunded');
+                $refundAlreadyNotified = $refundStatusChanged && ! empty($order->razorpay_refund_id);
+
+                if ($orderUser && ! empty($orderUser->email) && ! $refundAlreadyNotified) {
                     $mailable = null;
                     $mailableClass = OrderStatusUpdate::class;
                     $mailSubject = 'Order Status Updated - Order #' . $order->id;
@@ -1435,7 +1440,7 @@ class OrderController extends Controller
                     }
                 }
 
-                if ($orderUser && ! empty($orderUser->mobile)) {
+                if ($orderUser && ! empty($orderUser->mobile) && ! $refundAlreadyNotified) {
                     if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
                         $note = $oldPaymentStatus === 'paid'
                             ? 'Your refund will be initiated shortly to your original payment method.'
@@ -1444,6 +1449,7 @@ class OrderController extends Controller
                             (string) $orderUser->mobile,
                             (string) $orderUser->name,
                             (string) $order->id,
+                            \App\services\WhatsAppService::orderProducts($order),
                             $note
                         );
                     } elseif (
@@ -1454,6 +1460,7 @@ class OrderController extends Controller
                             (string) $orderUser->mobile,
                             (string) $orderUser->name,
                             (string) $order->id,
+                            \App\services\WhatsAppService::orderProducts($order),
                             (float) $order->total_amount
                         );
                     } elseif ($newPaymentStatus === 'failed' && $oldPaymentStatus !== 'failed') {

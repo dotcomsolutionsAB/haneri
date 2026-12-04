@@ -63,14 +63,20 @@ class WhatsAppUtilityTemplateTest extends TestCase
             '9876543210',
             'Santosh',
             '39',
+            'FengShui Ceiling Fan (Espresso Walnut) x 2',
             'Delhivery',
             '36348510000475'
         ));
 
         Http::assertSent(function ($request) {
-            return str_contains($request->url(), '/messages')
-                && $request['template']['name'] === 'haneri_order_dispatched'
-                && $request['template']['components'][0]['parameters'][3]['text'] === '36348510000475';
+            if (! str_contains($request->url(), '/messages')) {
+                return false;
+            }
+            $body = $request['template']['components'][0]['parameters'];
+
+            return $request['template']['name'] === 'haneri_order_dispatched'
+                && $body[2]['text'] === 'FengShui Ceiling Fan (Espresso Walnut) x 2'
+                && $body[4]['text'] === '36348510000475';
         });
     }
 

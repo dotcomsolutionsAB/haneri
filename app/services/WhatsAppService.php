@@ -2,6 +2,7 @@
 
 namespace App\services;
 
+use App\Models\OrderModel;
 use App\Models\WhatsAppLog;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -44,12 +45,12 @@ class WhatsAppService
         );
     }
 
-    public static function sendOrderDispatched(string $mobile, string $name, string $orderId, string $courier, string $tracking): bool
+    public static function sendOrderDispatched(string $mobile, string $name, string $orderId, string $products, string $courier, string $tracking): bool
     {
         return self::sendUtility(
-            (string) config('services.whatsapp.order_dispatched_template', 'haneri_order_dispatched'),
+            (string) config('services.whatsapp.order_dispatched_template', 'haneri_order_dispatched_v2'),
             $mobile,
-            [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            [self::name($name), $orderId, self::param($products, 'Your Haneri products'), self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
             $orderId,
             'order_dispatched',
             'order',
@@ -57,12 +58,12 @@ class WhatsAppService
         );
     }
 
-    public static function sendOrderOutForDelivery(string $mobile, string $name, string $orderId, string $courier, string $tracking): bool
+    public static function sendOrderOutForDelivery(string $mobile, string $name, string $orderId, string $products, string $courier, string $tracking): bool
     {
         return self::sendUtility(
-            (string) config('services.whatsapp.order_ofd_template', 'haneri_order_out_for_delivery'),
+            (string) config('services.whatsapp.order_ofd_template', 'haneri_order_out_for_delivery_v2'),
             $mobile,
-            [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            [self::name($name), $orderId, self::param($products, 'Your Haneri products'), self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
             $orderId,
             'order_out_for_delivery',
             'order',
@@ -70,12 +71,12 @@ class WhatsAppService
         );
     }
 
-    public static function sendOrderDelivered(string $mobile, string $name, string $orderId, string $courier, string $tracking): bool
+    public static function sendOrderDelivered(string $mobile, string $name, string $orderId, string $products, string $courier, string $tracking): bool
     {
         return self::sendUtility(
-            (string) config('services.whatsapp.order_delivered_template', 'haneri_order_delivered'),
+            (string) config('services.whatsapp.order_delivered_template', 'haneri_order_delivered_v2'),
             $mobile,
-            [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            [self::name($name), $orderId, self::param($products, 'Your Haneri products'), self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
             $orderId,
             'order_delivered',
             'order',
@@ -83,12 +84,12 @@ class WhatsAppService
         );
     }
 
-    public static function sendOrderUndelivered(string $mobile, string $name, string $orderId, string $carrierStatus, string $tracking): bool
+    public static function sendOrderUndelivered(string $mobile, string $name, string $orderId, string $products, string $carrierStatus, string $tracking): bool
     {
         return self::sendUtility(
-            (string) config('services.whatsapp.order_undelivered_template', 'haneri_order_undelivered'),
+            (string) config('services.whatsapp.order_undelivered_template', 'haneri_order_undelivered_v2'),
             $mobile,
-            [self::name($name), $orderId, self::param($carrierStatus, 'Delivery attempted'), self::param($tracking, 'Tracking pending')],
+            [self::name($name), $orderId, self::param($products, 'Your Haneri products'), self::param($carrierStatus, 'Delivery attempted'), self::param($tracking, 'Tracking pending')],
             $orderId,
             'order_undelivered',
             'order',
@@ -96,12 +97,12 @@ class WhatsAppService
         );
     }
 
-    public static function sendOrderReturned(string $mobile, string $name, string $orderId, string $courier, string $tracking): bool
+    public static function sendOrderReturned(string $mobile, string $name, string $orderId, string $products, string $courier, string $tracking): bool
     {
         return self::sendUtility(
-            (string) config('services.whatsapp.order_returned_template', 'haneri_order_returned'),
+            (string) config('services.whatsapp.order_returned_template', 'haneri_order_returned_v2'),
             $mobile,
-            [self::name($name), $orderId, self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            [self::name($name), $orderId, self::param($products, 'Your Haneri products'), self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
             $orderId,
             'order_returned',
             'order',
@@ -109,12 +110,12 @@ class WhatsAppService
         );
     }
 
-    public static function sendOrderCancelled(string $mobile, string $name, string $orderId, string $note = 'If you paid online, any eligible refund will be processed shortly.'): bool
+    public static function sendOrderCancelled(string $mobile, string $name, string $orderId, string $products, string $note = 'If you paid online, any eligible refund will be processed shortly.'): bool
     {
         return self::sendUtility(
-            (string) config('services.whatsapp.order_cancelled_template', 'haneri_order_cancelled'),
+            (string) config('services.whatsapp.order_cancelled_template', 'haneri_order_cancelled_v2'),
             $mobile,
-            [self::name($name), $orderId, self::param($note, 'If you paid online, any eligible refund will be processed shortly.')],
+            [self::name($name), $orderId, self::param($products, 'Your Haneri products'), self::param($note, 'If you paid online, any eligible refund will be processed shortly.')],
             $orderId,
             'order_cancelled',
             'order',
@@ -122,12 +123,12 @@ class WhatsAppService
         );
     }
 
-    public static function sendOrderRefunded(string $mobile, string $name, string $orderId, float $amount): bool
+    public static function sendOrderRefunded(string $mobile, string $name, string $orderId, string $products, float $amount): bool
     {
         return self::sendUtility(
-            (string) config('services.whatsapp.order_refunded_template', 'haneri_order_refunded'),
+            (string) config('services.whatsapp.order_refunded_template', 'haneri_order_refunded_v2'),
             $mobile,
-            [self::name($name), self::money($amount), $orderId],
+            [self::name($name), self::money($amount), $orderId, self::param($products, 'Your Haneri products')],
             $orderId,
             'order_refunded',
             'order',
@@ -148,6 +149,71 @@ class WhatsAppService
         );
     }
 
+    /**
+     * AWB generated / manifested, before the courier has picked the parcel up.
+     */
+    public static function sendOrderReadyForDispatch(string $mobile, string $name, string $orderId, string $products, string $courier, string $tracking): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.order_ready_template', 'haneri_order_ready_for_dispatch'),
+            $mobile,
+            [self::name($name), $orderId, self::param($products, 'Your Haneri products'), self::param($courier, 'Courier'), self::param($tracking, 'Tracking pending')],
+            $orderId,
+            'order_ready_for_dispatch',
+            'order',
+            $orderId
+        );
+    }
+
+    public static function sendRefundProcessed(string $mobile, string $name, string $orderId, string $products, float $amount, string $reference): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.refund_processed_template', 'haneri_refund_processed'),
+            $mobile,
+            [self::name($name), self::money($amount), $orderId, self::param($products, 'Your Haneri products'), self::param($reference, 'Refund reference pending')],
+            $orderId,
+            'refund_processed',
+            'order',
+            $orderId
+        );
+    }
+
+    /**
+     * Cart reminder at 24 hours. No coupon: the discount only goes out at 48 hours.
+     *
+     * @param  array<int, array{name?:string,variant?:?string,qty?:int}>  $items
+     */
+    public static function sendCartAssistance(string $mobile, string $name, array $items, string $restoreToken): bool
+    {
+        $restoreToken = self::param($restoreToken, '');
+        if ($restoreToken === '') {
+            return false;
+        }
+
+        return self::sendUtility(
+            (string) config('services.whatsapp.cart_assistance_template', 'haneri_cart_assistance'),
+            $mobile,
+            [self::name($name), self::summarizeItems($items)],
+            $restoreToken,
+            'cart_assistance',
+            'cart_restore',
+            $restoreToken
+        );
+    }
+
+    public static function sendInstallationSupport(string $mobile, string $name, string $orderId, string $products): bool
+    {
+        return self::sendUtility(
+            (string) config('services.whatsapp.installation_support_template', 'haneri_installation_support'),
+            $mobile,
+            [self::name($name), $orderId, self::param($products, 'your Haneri fan')],
+            $orderId,
+            'installation_support',
+            'order',
+            $orderId
+        );
+    }
+
     public static function sendShipmentMilestone(
         string $milestone,
         string $mobile,
@@ -155,14 +221,16 @@ class WhatsAppService
         string $orderId,
         string $courier,
         string $tracking,
-        string $carrierStatus = ''
+        string $carrierStatus = '',
+        string $products = ''
     ): bool {
         return match ($milestone) {
-            'dispatched' => self::sendOrderDispatched($mobile, $name, $orderId, $courier, $tracking),
-            'out_for_delivery' => self::sendOrderOutForDelivery($mobile, $name, $orderId, $courier, $tracking),
-            'delivered' => self::sendOrderDelivered($mobile, $name, $orderId, $courier, $tracking),
-            'undelivered' => self::sendOrderUndelivered($mobile, $name, $orderId, $carrierStatus, $tracking),
-            'returned' => self::sendOrderReturned($mobile, $name, $orderId, $courier, $tracking),
+            'ready_for_dispatch' => self::sendOrderReadyForDispatch($mobile, $name, $orderId, $products, $courier, $tracking),
+            'dispatched' => self::sendOrderDispatched($mobile, $name, $orderId, $products, $courier, $tracking),
+            'out_for_delivery' => self::sendOrderOutForDelivery($mobile, $name, $orderId, $products, $courier, $tracking),
+            'delivered' => self::sendOrderDelivered($mobile, $name, $orderId, $products, $courier, $tracking),
+            'undelivered' => self::sendOrderUndelivered($mobile, $name, $orderId, $products, $carrierStatus, $tracking),
+            'returned' => self::sendOrderReturned($mobile, $name, $orderId, $products, $courier, $tracking),
             default => false,
         };
     }
@@ -276,6 +344,28 @@ class WhatsAppService
         }
 
         return self::param(implode(', ', $parts), 'Your items');
+    }
+
+    /**
+     * Product names with variant and quantity for order-level messages,
+     * e.g. "FengShui Ceiling Fan (Espresso Walnut) x 2, Aura Fan x 1".
+     */
+    public static function orderProducts(OrderModel $order): string
+    {
+        $order->loadMissing(['items.product', 'items.variant']);
+
+        $items = $order->items->map(function ($it) {
+            $vType = optional($it->variant)->variant_type;
+            $vValue = optional($it->variant)->optionLabel();
+
+            return [
+                'name' => optional($it->product)->name ?? ('Product #'.$it->product_id),
+                'variant' => $vValue ? ($vType ? $vType.': '.$vValue : $vValue) : null,
+                'qty' => (int) $it->quantity,
+            ];
+        })->all();
+
+        return self::summarizeItems($items);
     }
 
     public static function money(float $amount): string

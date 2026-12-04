@@ -84,7 +84,7 @@ class OrderShipment extends Model
                 return;
             }
             $sent = is_array($shipment->milestones_sent) ? $shipment->milestones_sent : [];
-            if (in_array('dispatched', $sent, true)) {
+            if (array_intersect(['ready_for_dispatch', 'dispatched'], $sent)) {
                 return;
             }
             if (in_array(strtolower((string) $shipment->status), ['cancelled', 'delivered'], true)) {
@@ -92,9 +92,9 @@ class OrderShipment extends Model
             }
 
             try {
-                app(\App\services\ShipmentTrackingService::class)->notifyDispatchedOnBooking($shipment);
+                app(\App\services\ShipmentTrackingService::class)->notifyReadyForDispatch($shipment);
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('Booking dispatched notification failed', [
+                \Illuminate\Support\Facades\Log::warning('Ready for dispatch notification failed', [
                     'shipment_id' => $shipment->id,
                     'order_id' => $shipment->order_id,
                     'error' => $e->getMessage(),

@@ -39,7 +39,7 @@ class StaleOrderCancellationTest extends TestCase
         $this->assertSame('pending', $paid->fresh()->status);
         $this->assertSame('processing', $processing->fresh()->status);
 
-        Mail::assertSent(OrderStatusUpdate::class, function (OrderStatusUpdate $mail) use ($user, $stale) {
+        Mail::assertSent(\App\Mail\OrderCancelledMail::class, function (\App\Mail\OrderCancelledMail $mail) use ($user, $stale) {
             return $mail->hasTo($user->email) && (int) $mail->order->id === (int) $stale->id;
         });
     }

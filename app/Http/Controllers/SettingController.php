@@ -258,6 +258,7 @@ class SettingController extends Controller
             'message' => 'Abandoned cart settings fetched successfully.',
             'data' => [
                 'discount_percent' => self::abandonedCartDiscount(),
+                'validity_hours' => self::abandonedCartValidityHours(),
             ],
         ]);
     }
@@ -266,17 +267,26 @@ class SettingController extends Controller
     {
         $data = $request->validate([
             'discount_percent' => 'required|integer|min:1|max:100',
+            'validity_hours' => 'nullable|integer|min:1|max:720',
         ]);
+
+        $validity = (int) ($data['validity_hours'] ?? self::abandonedCartValidityHours());
 
         SettingModel::updateOrCreate(
             ['key' => self::ABANDONED_CART_KEY],
-            ['value' => json_encode(['discount_percent' => (int) $data['discount_percent']])]
+            ['value' => json_encode([
+                'discount_percent' => (int) $data['discount_percent'],
+                'validity_hours' => $validity,
+            ])]
         );
 
         return response()->json([
             'success' => true,
             'message' => 'Abandoned cart discount saved.',
-            'data' => ['discount_percent' => (int) $data['discount_percent']],
+            'data' => [
+                'discount_percent' => (int) $data['discount_percent'],
+                'validity_hours' => $validity,
+            ],
         ]);
     }
 
@@ -379,6 +389,22 @@ class SettingController extends Controller
         $percent = (int) ($decoded['discount_percent'] ?? 10);
 
         return ($percent >= 1 && $percent <= 100) ? $percent : 10;
+    }
+
+    /**
+     * How long the 48h discount coupon stays valid. Default 4 hours (the original fixed window).
+     */
+    public static function abandonedCartValidityHours(): int
+    {
+        $row = SettingModel::where('key', self::ABANDONED_CART_KEY)->first();
+        if (!$row || empty($row->value)) {
+            return 4;
+        }
+
+        $decoded = json_decode($row->value, true);
+        $hours = (int) ($decoded['validity_hours'] ?? 4);
+
+        return ($hours >= 1 && $hours <= 720) ? $hours : 4;
     }
 
     public function showAnalytics(): JsonResponse

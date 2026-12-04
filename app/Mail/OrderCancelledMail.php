@@ -36,7 +36,7 @@ class OrderCancelledMail extends Mailable
 
     public function subjectLine(): string
     {
-        return 'Order Cancelled - Order #' . $this->order->id;
+        return 'Haneri order cancellation confirmation';
     }
 
     public function envelope(): Envelope

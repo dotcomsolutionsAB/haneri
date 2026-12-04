@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\OrderStatusUpdate;
+use App\Mail\ReadyForDispatchMail;
 use App\Mail\ShipmentMilestoneMail;
 use App\Models\OrderModel;
 use App\Models\OrderShipment;
@@ -77,12 +78,13 @@ class ShipmentMilestoneMailTest extends TestCase
         })->count());
     }
 
-    public function test_manifested_sends_nothing(): void
+    public function test_manifested_sends_ready_for_dispatch_once_and_does_not_dispatch(): void
     {
         $user = $this->customer();
         $order = $this->order($user->id);
         $this->shipment($order, $user, '36348510000475');
 
+        // Booking already sent "Ready for Dispatch" when the AWB was saved.
         $this->postJson(
             '/api/delhivery/webhook',
             $this->delhivery('36348510000475', 'Manifested', 'UD'),
@@ -92,7 +94,8 @@ class ShipmentMilestoneMailTest extends TestCase
             ->assertJsonPath('emailed', []);
 
         $this->assertSame('processing', $order->fresh()->status);
-        Mail::assertNothingSent();
+        Mail::assertSent(ReadyForDispatchMail::class, 1);
+        Mail::assertNotSent(ShipmentMilestoneMail::class);
     }
 
     public function test_a_wrong_webhook_token_is_rejected(): void
@@ -111,9 +114,20 @@ class ShipmentMilestoneMailTest extends TestCase
     {
         $user = $this->customer();
         $order = $this->order($user->id);
-        $shipment = $this->shipment($order, $user, '36348510000475');
-        $shipment->booked_at = now()->subDays(5);
-        $shipment->save();
+        // A shipment booked before Ready for Dispatch existed: no booking notification was ever recorded.
+        $shipment = OrderShipment::withoutEvents(function () use ($order, $user) {
+            return OrderShipment::create([
+                'order_id' => $order->id,
+                'user_id' => $user->id,
+                'courier' => 'Delhivery',
+                'status' => 'booked',
+                'customer_name' => $user->name,
+                'customer_email' => $user->email,
+                'shipping_address' => 'Raigad',
+                'awb_no' => '36348510000475',
+                'booked_at' => now()->subDays(5),
+            ]);
+        });
 
         $this->postJson('/api/delhivery/webhook?token=delhivery-secret', $this->delhivery('36348510000475', 'Delivered', 'DL'))
             ->assertOk()

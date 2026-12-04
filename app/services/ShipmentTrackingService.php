@@ -2,6 +2,8 @@
 
 namespace App\services;
 
+use App\Mail\DeliveryFailedMail;
+use App\Mail\ReadyForDispatchMail;
 use App\Mail\ShipmentMilestoneMail;
 use App\Models\EmailLog;
 use App\Models\OrderModel;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\Mail;
 class ShipmentTrackingService
 {
     private const RANK = [
+        'ready_for_dispatch' => 0,
         'dispatched' => 1,
         'out_for_delivery' => 2,
         'delivered' => 3,
@@ -117,13 +120,16 @@ class ShipmentTrackingService
     }
 
     /**
+     * AWB tagged to the order (booking / manifest). This is "Ready for Dispatch";
+     * "Order Dispatched" waits for the courier pickup scan.
+     *
      * @return array{matched:bool,emailed:?string,milestone:?string}
      */
-    public function notifyDispatchedOnBooking(OrderShipment $shipment): array
+    public function notifyReadyForDispatch(OrderShipment $shipment): array
     {
         return $this->apply($shipment, [
             'status' => 'Manifested',
-            'status_type' => 'PU',
+            'milestone' => 'ready_for_dispatch',
             'location' => '',
             'occurred_at' => $shipment->booked_at ?? now(),
         ]);
@@ -136,7 +142,7 @@ class ShipmentTrackingService
     public function apply(OrderShipment $shipment, array $scan): array
     {
         $status = trim((string) ($scan['status'] ?? ''));
-        $milestone = $this->milestone($status, $scan['status_type'] ?? null);
+        $milestone = $scan['milestone'] ?? $this->milestone($status, $scan['status_type'] ?? null);
         $when = $this->when($scan['occurred_at'] ?? null);
         $location = trim((string) ($scan['location'] ?? ''));
         $emailed = null;
@@ -196,26 +202,38 @@ class ShipmentTrackingService
             $customerName = (string) ($user?->name ?: $locked->customer_name ?: 'Customer');
 
             if ($user && $email) {
-                $mail = new ShipmentMilestoneMail(
-                    $user,
-                    $order,
-                    $locked,
-                    $milestone,
-                    $status,
-                    $location !== '' ? $location : null,
-                    $when?->timezone(config('app.timezone'))->format('d M Y, h:i A'),
-                    $this->trackingLinks($locked)
-                );
+                $courierName = (string) ($locked->courier ?: 'Courier');
+                $awbLinks = $this->trackingLinks($locked);
+                $mail = match ($milestone) {
+                    'ready_for_dispatch' => new ReadyForDispatchMail($user, $order, $courierName, $awbLinks),
+                    'undelivered' => new DeliveryFailedMail(
+                        $user,
+                        $order,
+                        $courierName,
+                        $status !== '' ? $status : 'Delivery attempt unsuccessful'
+                    ),
+                    default => new ShipmentMilestoneMail(
+                        $user,
+                        $order,
+                        $locked,
+                        $milestone,
+                        $status,
+                        $location !== '' ? $location : null,
+                        $when?->timezone(config('app.timezone'))->format('d M Y, h:i A'),
+                        $awbLinks
+                    ),
+                };
+                $mailClass = $mail::class;
 
                 try {
                     Mail::to($email)->send($mail);
-                    EmailLog::record($email, ShipmentMilestoneMail::class, 'sent', [
+                    EmailLog::record($email, $mailClass, 'sent', [
                         'recipient_user_id' => $user->id,
                         'subject' => $mail->subjectLine(),
                         'metadata' => ['order_id' => $order->id, 'milestone' => $milestone],
                     ]);
                 } catch (\Throwable $e) {
-                    EmailLog::record($email, ShipmentMilestoneMail::class, 'failed', [
+                    EmailLog::record($email, $mailClass, 'failed', [
                         'recipient_user_id' => $user->id,
                         'subject' => $mail->subjectLine(),
                         'error_message' => $e->getMessage(),
@@ -242,7 +260,8 @@ class ShipmentTrackingService
                     (string) $order->id,
                     (string) ($locked->courier ?: 'Courier'),
                     implode(', ', $this->waybills($locked)),
-                    $status
+                    $status,
+                    WhatsAppService::orderProducts($order)
                 );
             }
 
@@ -308,7 +327,8 @@ class ShipmentTrackingService
             return 'out_for_delivery';
         }
 
-        if ($this->contains($text, [
+        // Delhivery NDR = non-delivery report (failed attempt), matched exactly to avoid false hits.
+        if ($text === 'ndr' || $this->contains($text, [
             'undelivered',
             'not delivered',
             'delivery failed',
@@ -325,7 +345,12 @@ class ShipmentTrackingService
             return 'delivered';
         }
 
-        if ($type === 'PU' || $this->contains($text, ['manifested', 'picked up', 'in transit', 'shipped'])) {
+        // Delhivery "Manifested" / Shiprocket "AWB Assigned": label created, parcel not with the courier yet.
+        if ($this->contains($text, ['manifested', 'awb assigned'])) {
+            return 'ready_for_dispatch';
+        }
+
+        if ($type === 'PU' || $this->contains($text, ['picked up', 'in transit', 'shipped'])) {
             return 'dispatched';
         }
 

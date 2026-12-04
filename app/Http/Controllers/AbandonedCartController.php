@@ -33,6 +33,7 @@ class AbandonedCartController extends Controller
             'not_sent' => 'Not sent',
             'first_sent' => '1st sent',
             'second_sent' => '2nd sent',
+            'third_sent' => '3rd sent (offer)',
             'guest' => 'Guest',
             'ordered' => 'Ordered',
         ];

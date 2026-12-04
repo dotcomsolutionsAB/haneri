@@ -27,8 +27,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                 'components' => [
                     [
                         'type' => 'BODY',
-                        'text' => 'Hi {{1}}, your Haneri order #{{2}} has been dispatched via {{3}}. Tracking AWB: {{4}}.',
-                        'example' => ['body_text' => [['Arnav', '1042', 'Delhivery', '36348510000475']]],
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been dispatched via {{4}}. Tracking AWB: {{5}}. Track your shipment using the link below.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'Delhivery', '36348510000475']]],
                     ],
                     [
                         'type' => 'BUTTONS',
@@ -48,8 +48,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                 'components' => [
                     [
                         'type' => 'BODY',
-                        'text' => 'Hi {{1}}, your Haneri order #{{2}} is out for delivery today with {{3}} (AWB: {{4}}). Please keep your phone reachable for the courier.',
-                        'example' => ['body_text' => [['Arnav', '1042', 'Delhivery', '36348510000475']]],
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is out for delivery today with {{4}} (AWB: {{5}}). Please keep your phone reachable for the courier.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'Delhivery', '36348510000475']]],
                     ],
                     [
                         'type' => 'BUTTONS',
@@ -69,8 +69,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                 'components' => [
                     [
                         'type' => 'BODY',
-                        'text' => 'Hi {{1}}, your Haneri order #{{2}} has been delivered by {{3}} (AWB: {{4}}). Thank you for shopping with Haneri.',
-                        'example' => ['body_text' => [['Arnav', '1042', 'Delhivery', '36348510000475']]],
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been delivered by {{4}} (AWB: {{5}}). Thank you for shopping with Haneri.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'Delhivery', '36348510000475']]],
                     ],
                     [
                         'type' => 'BUTTONS',
@@ -90,8 +90,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                 'components' => [
                     [
                         'type' => 'BODY',
-                        'text' => 'Hi {{1}}, a delivery attempt for your Haneri order #{{2}} was unsuccessful ({{3}}). Tracking AWB: {{4}}. The courier will attempt delivery again.',
-                        'example' => ['body_text' => [['Arnav', '1042', 'Consignee unavailable', '36348510000475']]],
+                        'text' => 'Hi {{1}}, a delivery attempt for your Haneri order #{{2}} ({{3}}) was unsuccessful ({{4}}). Tracking AWB: {{5}}. The courier will attempt delivery again.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'Consignee unavailable', '36348510000475']]],
                     ],
                     [
                         'type' => 'BUTTONS',
@@ -111,8 +111,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                 'components' => [
                     [
                         'type' => 'BODY',
-                        'text' => 'Hi {{1}}, your Haneri order #{{2}} is being returned to origin by {{3}} (AWB: {{4}}). Please contact Haneri support if you still need it delivered.',
-                        'example' => ['body_text' => [['Arnav', '1042', 'Delhivery', '36348510000475']]],
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is being returned to origin by {{4}} (AWB: {{5}}). Please contact Haneri support if you still need it delivered.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'Delhivery', '36348510000475']]],
                     ],
                     [
                         'type' => 'BUTTONS',
@@ -132,8 +132,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                 'components' => [
                     [
                         'type' => 'BODY',
-                        'text' => 'Hi {{1}}, your Haneri order #{{2}} has been cancelled. {{3}} Please reach out to Haneri support if you need any help.',
-                        'example' => ['body_text' => [['Arnav', '1042', 'If you paid online, any eligible refund will be processed shortly.']]],
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been cancelled. {{4}} Please reach out to Haneri support if you need any help.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'If you paid online, any eligible refund will be processed shortly.']]],
                     ],
                     [
                         'type' => 'BUTTONS',
@@ -153,8 +153,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                 'components' => [
                     [
                         'type' => 'BODY',
-                        'text' => 'Hi {{1}}, a refund of Rs. {{2}} for your Haneri order #{{3}} has been initiated. Please allow 5-7 business days for it to reflect in your original payment method.',
-                        'example' => ['body_text' => [['Arnav', '16,990', '1042']]],
+                        'text' => 'Hi {{1}}, a refund of Rs. {{2}} for your Haneri order #{{3}} ({{4}}) has been initiated. Please allow 5-7 business days for it to reflect in your original payment method.',
+                        'example' => ['body_text' => [['Arnav', '16,990', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1']]],
                     ],
                     [
                         'type' => 'BUTTONS',
@@ -184,6 +184,89 @@ class SyncShipmentWhatsAppTemplates extends Command
                             'text' => 'View order',
                             'url' => $frontendUrl . '/account/orders/{{1}}',
                             'example' => ['1042'],
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'name' => (string) config('services.whatsapp.order_ready_template', 'haneri_order_ready_for_dispatch'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is ready and awaiting collection by {{4}}. AWB: {{5}}. Tracking updates will become available once the courier processes your shipment.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'Delhivery', '36348510000475']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'Track your order',
+                            'url' => $frontendUrl . '/account/orders/{{1}}',
+                            'example' => ['1042'],
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'name' => (string) config('services.whatsapp.refund_processed_template', 'haneri_refund_processed'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, your refund of Rs. {{2}} for Haneri order #{{3}} ({{4}}) has been processed. Refund reference: {{5}}. The amount will reflect in your account as per your payment provider\'s processing timeline.',
+                        'example' => ['body_text' => [['Arnav', '16,990', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', 'rfnd_ABC123']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'View order',
+                            'url' => $frontendUrl . '/account/orders/{{1}}',
+                            'example' => ['1042'],
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'name' => (string) config('services.whatsapp.cart_assistance_template', 'haneri_cart_assistance'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, still considering {{2}}? If you have questions about product features or choosing the right fan, our team is here to help. Resume your purchase whenever you are ready.',
+                        'example' => ['body_text' => [['Arnav', 'Haneri Aura BLDC Ceiling Fan (Matte White)']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'Resume purchase',
+                            'url' => $frontendUrl . '/cart?restore={{1}}',
+                            'example' => ['abc123restoretoken'],
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'name' => (string) config('services.whatsapp.installation_support_template', 'haneri_installation_support'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, we hope you have received your new Haneri fan! For order #{{2}} ({{3}}), for assistance with installation, product setup or any other queries, please connect with our customer support team. We are happy to help!',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'Contact support',
+                            'url' => $frontendUrl . '/contact',
                         ]],
                     ],
                 ],

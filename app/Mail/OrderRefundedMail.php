@@ -19,19 +19,26 @@ class OrderRefundedMail extends Mailable
     public string $siteName;
     public string $frontendUrl;
     public string $supportEmail;
+    public float $refundAmount;
+    public ?string $refundReference;
 
-    public function __construct(OrderModel $order, User $user)
+    /**
+     * Amount and reference default to what the order recorded from the Razorpay refund.
+     */
+    public function __construct(OrderModel $order, User $user, ?float $amount = null, ?string $reference = null)
     {
         $this->order = $order;
         $this->user = $user;
         $this->siteName = (string) config('app.name', 'Haneri');
         $this->frontendUrl = rtrim((string) config('app.frontend_url', env('APP_FRONTEND_URL', 'https://haneri.com')), '/');
         $this->supportEmail = (string) (env('MAIL_SUPPORT_EMAIL') ?: env('MAIL_FROM_ADDRESS') ?: config('mail.from.address', 'info@haneri.com'));
+        $this->refundAmount = $amount ?? (float) ($order->refund_amount ?? $order->total_amount);
+        $this->refundReference = $reference ?? ($order->razorpay_refund_id ?: null);
     }
 
     public function subjectLine(): string
     {
-        return 'Refund Initiated - Order #' . $this->order->id;
+        return 'Your Haneri refund has been processed';
     }
 
     public function envelope(): Envelope
@@ -48,6 +55,8 @@ class OrderRefundedMail extends Mailable
             with: [
                 'order' => $this->order,
                 'user' => $this->user,
+                'refundAmount' => $this->refundAmount,
+                'refundReference' => $this->refundReference,
                 'siteName' => $this->siteName,
                 'frontendUrl' => $this->frontendUrl,
                 'supportEmail' => $this->supportEmail,

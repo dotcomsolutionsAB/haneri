@@ -278,6 +278,8 @@ class RazorpayController extends Controller
                 $this->handleWebhookPaymentCaptured($data, $event);
             } elseif ($event === 'payment.failed') {
                 $this->handleWebhookPaymentFailed($data);
+            } elseif ($event === 'refund.processed') {
+                $this->handleWebhookRefundProcessed($data);
             }
         } catch (\Throwable $e) {
             Log::error('Razorpay webhook processing failed', [
@@ -382,6 +384,106 @@ class RazorpayController extends Controller
 
         if ($newlyFailedOrder) {
             $this->notifyPaymentFailed($newlyFailedOrder);
+        }
+    }
+
+    /**
+     * refund.processed: the provider confirmed the money is on its way back.
+     * Records the refund on the order once (Razorpay may redeliver webhooks) and sends
+     * the Refund Processed email and WhatsApp with the amount and reference.
+     */
+    private function handleWebhookRefundProcessed(array $data): void
+    {
+        $refundEntity = $data['payload']['refund']['entity'] ?? null;
+        if (! is_array($refundEntity)) {
+            Log::warning('Razorpay refund.processed missing refund entity');
+            return;
+        }
+
+        $refundId = (string) ($refundEntity['id'] ?? '');
+        $paymentId = (string) ($refundEntity['payment_id'] ?? '');
+        $amount = round(((int) ($refundEntity['amount'] ?? 0)) / 100, 2);
+        if ($refundId === '' || $paymentId === '') {
+            Log::warning('Razorpay refund.processed missing ids', [
+                'refund_id' => $refundId,
+                'payment_id' => $paymentId,
+            ]);
+            return;
+        }
+
+        $notifyOrder = null;
+        DB::transaction(function () use ($refundId, $paymentId, $amount, &$notifyOrder) {
+            $payment = PaymentModel::query()->where('razorpay_payment_id', $paymentId)->first();
+            $order = $payment
+                ? OrderModel::query()->lockForUpdate()->find($payment->order_id)
+                : null;
+
+            if (! $order) {
+                Log::warning('Razorpay refund.processed: order not found', [
+                    'payment_id' => $paymentId,
+                    'refund_id' => $refundId,
+                ]);
+                return;
+            }
+
+            if ($order->razorpay_refund_id === $refundId) {
+                return; // already recorded and notified
+            }
+
+            $order->payment_status = 'refunded';
+            $order->razorpay_refund_id = $refundId;
+            $order->refund_amount = $amount;
+            $order->refunded_at = now();
+            $order->save();
+
+            PaymentModel::query()
+                ->where('order_id', $order->id)
+                ->where('razorpay_payment_id', $paymentId)
+                ->update(['status' => 'refunded']);
+
+            $notifyOrder = $order;
+        });
+
+        if ($notifyOrder) {
+            $this->notifyRefundProcessed($notifyOrder);
+        }
+    }
+
+    private function notifyRefundProcessed(OrderModel $order): void
+    {
+        $order->loadMissing('user');
+        $orderUser = $order->user;
+        if (! $orderUser) {
+            return;
+        }
+
+        if (! empty($orderUser->email)) {
+            $mailable = new \App\Mail\OrderRefundedMail($order, $orderUser);
+            try {
+                Mail::to($orderUser->email)->send($mailable);
+                EmailLog::record($orderUser->email, \App\Mail\OrderRefundedMail::class, 'sent', [
+                    'recipient_user_id' => $orderUser->id,
+                    'subject' => $mailable->subjectLine(),
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('Refund processed email error for order ' . $order->id . ': ' . $e->getMessage());
+                EmailLog::record($orderUser->email, \App\Mail\OrderRefundedMail::class, 'failed', [
+                    'recipient_user_id' => $orderUser->id,
+                    'subject' => $mailable->subjectLine(),
+                    'error_message' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        if (! empty($orderUser->mobile)) {
+            WhatsAppService::sendRefundProcessed(
+                (string) $orderUser->mobile,
+                (string) $orderUser->name,
+                (string) $order->id,
+                WhatsAppService::orderProducts($order),
+                (float) ($order->refund_amount ?? $order->total_amount),
+                (string) ($order->razorpay_refund_id ?? '')
+            );
         }
     }
 

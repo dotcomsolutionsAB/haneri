@@ -31,6 +31,8 @@ class OrderModel extends Model
     protected $casts = [
         'mail_sent_at' => 'datetime',
         'admin_whatsapp_sent_at' => 'datetime',
+        'refunded_at' => 'datetime',
+        'refund_amount' => 'decimal:2',
         'attribution' => 'array',
     ];
 

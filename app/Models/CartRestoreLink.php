@@ -12,6 +12,7 @@ class CartRestoreLink extends Model
         'token',
         'user_id',
         'items',
+        'coupon_code',
         'expires_at',
     ];
 

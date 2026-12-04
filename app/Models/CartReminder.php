@@ -13,6 +13,7 @@ class CartReminder extends Model
         'anchor_at',
         'first_sent_at',
         'second_sent_at',
+        'third_sent_at',
         'coupon_code',
     ];
 
@@ -20,5 +21,6 @@ class CartReminder extends Model
         'anchor_at' => 'datetime',
         'first_sent_at' => 'datetime',
         'second_sent_at' => 'datetime',
+        'third_sent_at' => 'datetime',
     ];
 }

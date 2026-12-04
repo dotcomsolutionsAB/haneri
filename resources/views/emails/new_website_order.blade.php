@@ -11,9 +11,9 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->created_at)->format
 @section('content')
 <p style="margin-top:0;">A customer paid for an order on {{ $siteName }}.</p>
 
-<div style="background-color:#f5f9f8; border-left:4px solid #00473e; padding:15px; margin:20px 0;">
+<div style="background-color:#f5f9f8; border-left:4px solid #005D5A; padding:15px; margin:20px 0;">
     <p style="margin:0 0 6px 0;"><strong>Customer:</strong> {{ $user->name }}</p>
-    <p style="margin:0 0 6px 0;"><strong>Email:</strong> <a href="mailto:{{ $user->email }}" style="color:#00473e;">{{ $user->email }}</a></p>
+    <p style="margin:0 0 6px 0;"><strong>Email:</strong> <a href="mailto:{{ $user->email }}" style="color:#005D5A;">{{ $user->email }}</a></p>
     @if(!empty($user->mobile))
         <p style="margin:0 0 6px 0;"><strong>Mobile:</strong> {{ $user->mobile }}</p>
     @endif
@@ -24,10 +24,10 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->created_at)->format
 <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; margin:10px 0 20px 0;">
     <thead>
     <tr>
-        <th align="left" style="padding:12px; border-bottom:2px solid #00473e; color:#00473e;">Product</th>
-        <th align="left" style="padding:12px; border-bottom:2px solid #00473e; color:#00473e;">Variant</th>
-        <th align="center" style="padding:12px; border-bottom:2px solid #00473e; color:#00473e;">Qty</th>
-        <th align="right" style="padding:12px; border-bottom:2px solid #00473e; color:#00473e;">Total</th>
+        <th align="left" style="padding:12px; border-bottom:2px solid #005D5A; color:#005D5A;">Product</th>
+        <th align="left" style="padding:12px; border-bottom:2px solid #005D5A; color:#005D5A;">Variant</th>
+        <th align="center" style="padding:12px; border-bottom:2px solid #005D5A; color:#005D5A;">Qty</th>
+        <th align="right" style="padding:12px; border-bottom:2px solid #005D5A; color:#005D5A;">Total</th>
     </tr>
     </thead>
     <tbody>
@@ -46,7 +46,7 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->created_at)->format
 
 <p style="margin:22px 0;">
     <a href="{{ $orderUrl }}"
-       style="display:inline-block; background-color:#00473e; color:#ffffff; padding:12px 22px; text-decoration:none; border-radius:6px;">
+       style="display:inline-block; background-color:#CA5D27; color:#ffffff; padding:12px 22px; text-decoration:none; border-radius:6px;">
         Open order in admin
     </a>
 </p>

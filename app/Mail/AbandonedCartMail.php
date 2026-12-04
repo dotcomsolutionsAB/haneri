@@ -39,9 +39,11 @@ class AbandonedCartMail extends Mailable
 
     public function envelope(): Envelope
     {
-        $subject = $this->stage === 2
-            ? 'Your cart is still waiting • ' . $this->siteName
-            : 'You left items in your cart • ' . $this->siteName;
+        $subject = match ($this->stage) {
+            3 => 'An exclusive ' . ($this->discountPercent ?? 10) . '% offer for you!',
+            2 => 'Still considering your Haneri fan?',
+            default => 'Your perfect fan is still in your cart.',
+        };
 
         return new Envelope(subject: $subject);
     }

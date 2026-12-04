@@ -54,7 +54,7 @@ class OrderPlacedMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Order Confirmed • #' . $this->order->id . ' • ' . $this->siteName,
+            subject: 'Your Haneri order is confirmed!',
         );
     }
 

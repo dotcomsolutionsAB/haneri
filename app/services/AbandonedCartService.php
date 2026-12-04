@@ -19,7 +19,11 @@ use Illuminate\Support\Str;
 
 class AbandonedCartService
 {
-    public const COUPON_HOURS = 4;
+    /** Stage 2: purchase assistance, no discount. */
+    public const ASSIST_AFTER_HOURS = 24;
+
+    /** Stage 3: exclusive discount. Validity comes from settings (default 4 hours). */
+    public const OFFER_AFTER_HOURS = 48;
 
     public const RESTORE_DAYS = 7;
 
@@ -168,6 +172,8 @@ class AbandonedCartService
             $status = 'guest';
         } elseif ($ordered) {
             $status = 'ordered';
+        } elseif ($sequenceCurrent && $reminder->third_sent_at) {
+            $status = 'third_sent';
         } elseif ($sequenceCurrent && $reminder->second_sent_at) {
             $status = 'second_sent';
         } elseif ($sequenceCurrent && $reminder->first_sent_at) {
@@ -245,28 +251,45 @@ class AbandonedCartService
             $reminder->anchor_at = $lastActivity;
             $reminder->first_sent_at = null;
             $reminder->second_sent_at = null;
+            $reminder->third_sent_at = null;
             $reminder->coupon_code = null;
             $reminder->save();
         }
 
-        $pastDay = $lastActivity->lte(now()->subHours(24));
+        $pastOffer = $lastActivity->lte(now()->subHours(self::OFFER_AFTER_HOURS));
+        $pastAssist = $lastActivity->lte(now()->subHours(self::ASSIST_AFTER_HOURS));
         $pastHour = $lastActivity->lte(now()->subHour());
 
-        if ($pastDay && !$reminder->second_sent_at) {
-            $markFirst = $reminder->first_sent_at === null;
-            if (!$this->send($user, $userId, 2, $pendingOrderId)) {
+        // Stage 3 (48h, discount). Earlier stages are marked sent so a late cron run
+        // never sends a stale reminder after the offer.
+        if ($pastOffer && !$reminder->third_sent_at) {
+            if (!$this->send($user, $userId, 3, $pendingOrderId)) {
                 return false;
             }
+            $now = now();
             $reminder->coupon_code = $this->lastCouponCode;
-            $reminder->second_sent_at = now();
-            if ($markFirst) {
-                $reminder->first_sent_at = now();
-            }
+            $reminder->first_sent_at ??= $now;
+            $reminder->second_sent_at ??= $now;
+            $reminder->third_sent_at = $now;
             $reminder->save();
 
             return true;
         }
 
+        // Stage 2 (24h, purchase assistance, no coupon).
+        if ($pastAssist && !$reminder->second_sent_at) {
+            if (!$this->send($user, $userId, 2, $pendingOrderId)) {
+                return false;
+            }
+            $now = now();
+            $reminder->first_sent_at ??= $now;
+            $reminder->second_sent_at = $now;
+            $reminder->save();
+
+            return true;
+        }
+
+        // Stage 1 (1h, reminder).
         if ($pastHour && !$reminder->first_sent_at) {
             if (!$this->send($user, $userId, 1, $pendingOrderId)) {
                 return false;
@@ -306,7 +329,7 @@ class AbandonedCartService
 
         $coupon = null;
         $percent = SettingController::abandonedCartDiscount();
-        if ($stage === 2) {
+        if ($stage === 3) {
             $coupon = $this->createCoupon($user, $percent);
             $this->lastCouponCode = $coupon->coupon_code;
         }
@@ -316,9 +339,9 @@ class AbandonedCartService
             $items,
             $stage,
             $coupon?->coupon_code,
-            $stage === 2 ? $percent : null,
+            $stage === 3 ? $percent : null,
             $coupon?->expires_at,
-            $this->restoreUrl($user, $lines),
+            $this->restoreUrl($user, $lines, $coupon?->coupon_code),
         );
 
         try {
@@ -334,7 +357,7 @@ class AbandonedCartService
 
             parse_str((string) parse_url($mailable->cartUrl, PHP_URL_QUERY), $query);
             $restoreToken = (string) ($query['restore'] ?? '');
-            if ($stage === 1 && $coupon === null) {
+            if ($stage === 1) {
                 WhatsAppService::sendCheckoutIncomplete(
                     (string) $user->mobile,
                     (string) $user->name,
@@ -342,7 +365,15 @@ class AbandonedCartService
                     $restoreToken
                 );
             }
-            if ($stage === 2 && $coupon !== null) {
+            if ($stage === 2) {
+                WhatsAppService::sendCartAssistance(
+                    (string) $user->mobile,
+                    (string) $user->name,
+                    $items,
+                    $restoreToken
+                );
+            }
+            if ($stage === 3 && $coupon !== null) {
                 WhatsAppService::sendCartCoupon(
                     (string) $user->mobile,
                     (string) $user->name,
@@ -460,6 +491,17 @@ class AbandonedCartService
             $message = 'Your cart already has these items.';
         }
 
+        // The 48h offer coupon travels with the link. Only return it while it is still usable.
+        $couponCode = null;
+        if (!empty($link->coupon_code)) {
+            $valid = CouponModel::query()
+                ->where('coupon_code', $link->coupon_code)
+                ->where('status', 'active')
+                ->where('expires_at', '>', now())
+                ->exists();
+            $couponCode = $valid ? $link->coupon_code : null;
+        }
+
         return [
             'status' => 200,
             'body' => [
@@ -469,12 +511,13 @@ class AbandonedCartService
                     'restored' => $restored,
                     'already_in_cart' => $already,
                     'unavailable' => $unavailable,
+                    'coupon_code' => $couponCode,
                 ],
             ],
         ];
     }
 
-    private function restoreUrl(User $user, $lines): string
+    private function restoreUrl(User $user, $lines, ?string $couponCode = null): string
     {
         $snapshot = [];
         foreach ($lines as $line) {
@@ -489,6 +532,7 @@ class AbandonedCartService
             'token' => Str::random(40),
             'user_id' => $user->id,
             'items' => $snapshot,
+            'coupon_code' => $couponCode,
             'expires_at' => now()->addDays(self::RESTORE_DAYS),
         ]);
 
@@ -513,7 +557,7 @@ class AbandonedCartService
 
     private function createCoupon(User $user, int $percent): CouponModel
     {
-        $expires = now()->addHours(self::COUPON_HOURS);
+        $expires = now()->addHours(SettingController::abandonedCartValidityHours());
 
         return CouponModel::create([
             'coupon_code' => $this->uniqueCode(),

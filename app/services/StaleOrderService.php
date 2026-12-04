@@ -79,6 +79,7 @@ class StaleOrderService
                 (string) $user->mobile,
                 (string) $user->name,
                 (string) $order->id,
+                WhatsAppService::orderProducts($order),
                 'This unpaid order was automatically cancelled after the payment window expired.'
             );
         }
