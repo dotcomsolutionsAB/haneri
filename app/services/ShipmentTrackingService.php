@@ -117,6 +117,19 @@ class ShipmentTrackingService
     }
 
     /**
+     * @return array{matched:bool,emailed:?string,milestone:?string}
+     */
+    public function notifyDispatchedOnBooking(OrderShipment $shipment): array
+    {
+        return $this->apply($shipment, [
+            'status' => 'Manifested',
+            'status_type' => 'PU',
+            'location' => '',
+            'occurred_at' => $shipment->booked_at ?? now(),
+        ]);
+    }
+
+    /**
      * @param  array<string, mixed>  $scan
      * @return array{matched:bool,emailed:?string,milestone:?string}
      */
@@ -312,7 +325,7 @@ class ShipmentTrackingService
             return 'delivered';
         }
 
-        if ($type === 'PU' || $this->contains($text, ['picked up', 'in transit', 'shipped'])) {
+        if ($type === 'PU' || $this->contains($text, ['manifested', 'picked up', 'in transit', 'shipped'])) {
             return 'dispatched';
         }
 

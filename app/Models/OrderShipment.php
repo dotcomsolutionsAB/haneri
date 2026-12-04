@@ -73,6 +73,36 @@ class OrderShipment extends Model
         'cancelled_at'     => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (OrderShipment $shipment) {
+            $awb = trim((string) $shipment->awb_no);
+            if ($awb === '') {
+                return;
+            }
+            if (! $shipment->wasRecentlyCreated && ! $shipment->wasChanged('awb_no')) {
+                return;
+            }
+            $sent = is_array($shipment->milestones_sent) ? $shipment->milestones_sent : [];
+            if (in_array('dispatched', $sent, true)) {
+                return;
+            }
+            if (in_array(strtolower((string) $shipment->status), ['cancelled', 'delivered'], true)) {
+                return;
+            }
+
+            try {
+                app(\App\services\ShipmentTrackingService::class)->notifyDispatchedOnBooking($shipment);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Booking dispatched notification failed', [
+                    'shipment_id' => $shipment->id,
+                    'order_id' => $shipment->order_id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        });
+    }
+
     public function order()
     {
         return $this->belongsTo(OrderModel::class, 'order_id');
