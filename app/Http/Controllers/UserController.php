@@ -140,7 +140,7 @@ class UserController extends Controller
         $existingUser = User::where('mobile', $mobile)->first();
 
         if ($existingUser) {
-            CartModel::where('user_id', $cartId)->update(['user_id' => $existingUser->id]);
+            $this->mergeGuestCart($cartId, (int) $existingUser->id);
             $token = $existingUser->createToken('authToken')->plainTextToken;
             $otpRow->update(['status' => 'invalid', 'otp' => null]);
 
@@ -170,8 +170,7 @@ class UserController extends Controller
                 'role'     => 'customer',
             ]);
 
-            // IMPORTANT: confirm your column. If your temp ID is stored in `cart_id`, change where('cart_id', $cartId)
-            $updated = CartModel::where('user_id', $cartId)->update(['user_id' => $user->id]);
+            $updated = $this->mergeGuestCart($cartId, (int) $user->id);
 
             return [$user, $updated];
         });
@@ -710,6 +709,50 @@ class UserController extends Controller
             'message' => 'Profile fetched successfully!',
             'data'    => $payload,
         ], 200);
+    }
+
+    /**
+     * Move guest cart rows onto a logged-in user, merging quantities whenever the
+     * user already has the same product + variant in their cart.
+     */
+    private function mergeGuestCart(string $cartId, int $userId): int
+    {
+        if (trim($cartId) === '') {
+            return 0;
+        }
+
+        $guestItems = CartModel::where('user_id', $cartId)->get();
+        $merged = 0;
+
+        foreach ($guestItems as $guestItem) {
+            $existing = CartModel::where('user_id', (string) $userId)
+                ->where('product_id', $guestItem->product_id)
+                ->where(function ($query) use ($guestItem) {
+                    if ($guestItem->variant_id === null) {
+                        $query->whereNull('variant_id');
+                    } else {
+                        $query->where('variant_id', $guestItem->variant_id);
+                    }
+                })
+                ->first();
+
+            if ($existing) {
+                $existing->quantity = (int) $existing->quantity + (int) $guestItem->quantity;
+                if (! $existing->source && $guestItem->source) {
+                    $existing->source = $guestItem->source;
+                    $existing->attribution = $guestItem->attribution;
+                }
+                $existing->save();
+                $guestItem->delete();
+            } else {
+                $guestItem->user_id = (string) $userId;
+                $guestItem->save();
+            }
+
+            $merged++;
+        }
+
+        return $merged;
     }
 
 }
