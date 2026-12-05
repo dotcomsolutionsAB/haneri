@@ -100,6 +100,19 @@ class OrderController extends Controller
                 ], 422);
             }
 
+            $variantIds = $cartItems->pluck('variant_id')->filter()->unique()->values();
+            if ($variantIds->isNotEmpty()) {
+                $enquiryVariants = \App\Models\ProductVariantModel::whereIn('id', $variantIds)
+                    ->where('is_ecommerce', false)
+                    ->exists();
+                if ($enquiryVariants) {
+                    DB::rollBack();
+                    return response()->json([
+                        'message' => 'One or more options in your cart are enquiry-only and cannot be purchased.',
+                    ], 422);
+                }
+            }
+
             // Price every line on the server (never trust client totals)
             $lines = [];
             $totalAmount = 0.0;

@@ -40,6 +40,18 @@ class CartController extends Controller
             ], 422);
         }
 
+        if ($request->filled('variant_id')) {
+            $variant = \App\Models\ProductVariantModel::where('id', $request->input('variant_id'))
+                ->where('product_id', $product->id)
+                ->first();
+            if (! $variant || ! ($variant->is_ecommerce ?? true)) {
+                return response()->json([
+                    'message' => 'This option is not available for purchase. Please send an enquiry instead.',
+                    'data' => [],
+                ], 422);
+            }
+        }
+
         $user = Auth::guard('sanctum')->user();
 
         if ($user) {
@@ -172,6 +184,12 @@ class CartController extends Controller
                 $product = ProductModel::find($productId);
                 if (!$product || !$product->is_ecommerce) {
                     continue;
+                }
+                if ($variantId) {
+                    $variant = \App\Models\ProductVariantModel::find($variantId);
+                    if (! $variant || ! ($variant->is_ecommerce ?? true)) {
+                        continue;
+                    }
                 }
 
                 // Find existing cart row for same product + same variant/null variant

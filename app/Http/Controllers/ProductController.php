@@ -394,6 +394,7 @@ class ProductController extends Controller
             'variants.*.photo_id' => 'nullable|integer|exists:t_uploads,id',  // Optional photo
             'variants.*.min_qty' => 'nullable|integer|min:1',
             'variants.*.is_cod' => 'nullable|boolean',  // Optional COD flag
+            'variants.*.is_ecommerce' => 'nullable|boolean', // false = enquiry-only for this variant
             'variants.*.weight' => 'nullable|numeric', // Optional weight
             'variants.*.description' => 'nullable|string', // Optional description
             'variants.*.variant_type' => 'required_with:variants|string',
@@ -449,6 +450,7 @@ class ProductController extends Controller
                     'photo_id' => $variant['photo_id'] ?? null,
                     'min_qty' => $variant['min_qty'] ?? 1,
                     'is_cod' => $variant['is_cod'] ?? true,  // Default true if not provided
+                    'is_ecommerce' => $variant['is_ecommerce'] ?? true, // false = enquiry-only colour/option
                     'weight' => $variant['weight'] ?? null,
                     'description' => $variant['description'] ?? null,
                     'variant_type' => $variant['variant_type'],
@@ -509,7 +511,7 @@ class ProductController extends Controller
                     'brand:id,name',
                     'category:id,name',
                     'features:id,product_id,feature_name,feature_value,is_filterable',
-                    'variants:id,product_id,photo_id,banner_id,variant_type,min_qty,is_cod,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,3d_file,3d_placeholder,customer_discount,dealer_discount,architect_discount'
+                    'variants:id,product_id,photo_id,banner_id,variant_type,min_qty,is_cod,is_ecommerce,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,3d_file,3d_placeholder,customer_discount,dealer_discount,architect_discount'
                 ])
                     ->when(is_numeric($id), function ($query) use ($id) {
                         $query->where('id', $id);
@@ -670,7 +672,7 @@ class ProductController extends Controller
                 'brand:id,name',
                 'category:id,name',
                 'features:id,product_id,feature_name,feature_value,is_filterable',
-                'variants:id,product_id,photo_id,banner_id,variant_type,min_qty,is_cod,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,3d_file,3d_placeholder,customer_discount,dealer_discount,architect_discount'
+                'variants:id,product_id,photo_id,banner_id,variant_type,min_qty,is_cod,is_ecommerce,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,3d_file,3d_placeholder,customer_discount,dealer_discount,architect_discount'
             ])->where('is_active', '!=', 0);
 
             /* --- filters --- */
@@ -1070,7 +1072,7 @@ class ProductController extends Controller
                     'brand:id,name',
                     'category:id,name',
                     'features:id,product_id,feature_name,feature_value,is_filterable',
-                    'variants:id,product_id,photo_id,banner_id,variant_type,min_qty,is_cod,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,3d_file,3d_placeholder,customer_discount,dealer_discount,architect_discount'
+                    'variants:id,product_id,photo_id,banner_id,variant_type,min_qty,is_cod,is_ecommerce,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,3d_file,3d_placeholder,customer_discount,dealer_discount,architect_discount'
                 ])->findOrFail($id);
 
                 $user = auth()->user();
@@ -1213,7 +1215,7 @@ class ProductController extends Controller
                 'brand:id,name',
                 'category:id,name',
                 'features:id,product_id,feature_name,feature_value,is_filterable',
-                'variants:id,product_id,photo_id,variant_type,min_qty,is_cod,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,customer_discount,dealer_discount,architect_discount'
+                'variants:id,product_id,photo_id,variant_type,min_qty,is_cod,is_ecommerce,weight,description,variant_value,light_option,discount_price,regular_price,hsn,regular_tax,selling_tax,video_url,product_pdf,customer_discount,dealer_discount,architect_discount'
             ]);
 
             /* --- filters --- */
@@ -1434,6 +1436,7 @@ class ProductController extends Controller
             'variants.*.id' => 'nullable|integer|exists:t_product_variants,id',
             'variants.*.min_qty' => 'sometimes|integer|min:1',
             'variants.*.is_cod' => 'sometimes|boolean',
+            'variants.*.is_ecommerce' => 'sometimes|boolean',
             'variants.*.weight' => 'nullable|numeric',
             'variants.*.description' => 'sometimes|string',
             'variants.*.variant_type' => 'required_with:variants|string',
@@ -1506,6 +1509,7 @@ class ProductController extends Controller
                             $existing->update([
                                 'min_qty' => $variant['min_qty'] ?? $existing->min_qty,
                                 'is_cod' => $variant['is_cod'] ?? $existing->is_cod,
+                                'is_ecommerce' => $variant['is_ecommerce'] ?? $existing->is_ecommerce,
                                 'weight' => $variant['weight'] ?? $existing->weight,
                                 'description' => $variant['description'] ?? $existing->description,
                                 'variant_type' => $variant['variant_type'] ?? $existing->variant_type,
@@ -1530,6 +1534,7 @@ class ProductController extends Controller
                             'product_id' => $product->id,
                             'min_qty' => $variant['min_qty'] ?? 1,
                             'is_cod' => $variant['is_cod'] ?? true,
+                            'is_ecommerce' => $variant['is_ecommerce'] ?? true,
                             'weight' => $variant['weight'] ?? null,
                             'description' => $variant['description'] ?? null,
                             'variant_type' => $variant['variant_type'],
@@ -1558,7 +1563,7 @@ class ProductController extends Controller
                 'brand:id,name',
                 'category:id,name',
                 'features:id,product_id,feature_name,feature_value,is_filterable',
-                'variants:id,product_id,variant_type,min_qty,is_cod,weight,description,variant_value,light_option,discount_price,regular_price,customer_discount,dealer_discount,architect_discount,hsn,regular_tax,selling_tax,video_url,product_pdf'
+                'variants:id,product_id,variant_type,min_qty,is_cod,is_ecommerce,weight,description,variant_value,light_option,discount_price,regular_price,customer_discount,dealer_discount,architect_discount,hsn,regular_tax,selling_tax,video_url,product_pdf'
             ]);
 
             // 🎯 Build response EXACTLY like your original format
@@ -1584,6 +1589,7 @@ class ProductController extends Controller
                         'variant_type' => $v->variant_type,
                         'min_qty' => (int) $v->min_qty,
                         'is_cod' => (int) $v->is_cod,
+                        'is_ecommerce' => (bool) ($v->is_ecommerce ?? true),
                         'weight' => $v->weight !== null ? (string)$v->weight : null,
                         'description' => $v->description,
                         'variant_value' => $v->variant_value,
@@ -1963,7 +1969,7 @@ class ProductController extends Controller
         $payload = $request->input('variants');
         if (is_null($payload)) {
             $payload = [$request->only([
-                'photo_id', 'min_qty', 'is_cod', 'weight', 'description',
+                'photo_id', 'min_qty', 'is_cod', 'is_ecommerce', 'weight', 'description',
                 'variant_type', 'variant_value', 'discount_price', 'regular_price',
                 'customer_discount', 'dealer_discount', 'architect_discount',
                 'hsn', 'regular_tax', 'selling_tax', 'video_url', 'product_pdf'
@@ -1977,6 +1983,7 @@ class ProductController extends Controller
             'variants.*.photo_id' => 'nullable|integer|exists:t_uploads,id',
             'variants.*.min_qty' => 'nullable|integer|min:1',
             'variants.*.is_cod' => 'nullable|boolean',
+            'variants.*.is_ecommerce' => 'nullable|boolean',
             'variants.*.weight' => 'nullable|numeric',
             'variants.*.description' => 'nullable|string',
             'variants.*.variant_type' => 'required|string',
@@ -2003,6 +2010,7 @@ class ProductController extends Controller
                     'photo_id'           => $v['photo_id'] ?? null,      // optional; managed by your media API
                     'min_qty'            => $v['min_qty'] ?? 1,
                     'is_cod'             => $v['is_cod'] ?? true,
+                    'is_ecommerce'       => $v['is_ecommerce'] ?? true,
                     'weight'             => $v['weight'] ?? null,
                     'description'        => $v['description'] ?? null,
                     'variant_type'       => $v['variant_type'],
@@ -2035,6 +2043,7 @@ class ProductController extends Controller
                     'variant_type' => $v->variant_type,
                     'min_qty' => (int) $v->min_qty,
                     'is_cod' => (int) $v->is_cod,
+                    'is_ecommerce' => (bool) ($v->is_ecommerce ?? true),
                     'weight' => $v->weight !== null ? (string)$v->weight : null,
                     'description' => $v->description,
                     'variant_value' => $v->variant_value,
