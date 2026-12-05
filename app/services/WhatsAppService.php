@@ -415,13 +415,19 @@ class WhatsAppService
         string|int|null $relatedId = null
     ): bool {
         $to = self::toWhatsAppRecipient($mobile);
+        $preview = self::buildMessagePreview($purpose, $body, $button);
         if ($to === '') {
             self::logAttempt($mobile, 'failed', [
                 'template' => $template,
                 'purpose' => $purpose,
                 'error_message' => 'Empty or invalid mobile number.',
+                'message_preview' => $preview,
                 'related_type' => $relatedType,
                 'related_id' => $relatedId,
+                'metadata' => [
+                    'body_params' => array_values($body),
+                    'button_param' => $button !== '' ? $button : null,
+                ],
             ]);
 
             return false;
@@ -437,8 +443,13 @@ class WhatsAppService
                 'template' => $template,
                 'purpose' => $purpose,
                 'error_message' => $message,
+                'message_preview' => $preview,
                 'related_type' => $relatedType,
                 'related_id' => $relatedId,
+                'metadata' => [
+                    'body_params' => array_values($body),
+                    'button_param' => $button !== '' ? $button : null,
+                ],
             ]);
 
             return false;
@@ -511,14 +522,22 @@ class WhatsAppService
         $phoneNumberId = (string) config('services.whatsapp.phone_number_id');
         $version = trim((string) config('services.whatsapp.api_version', 'v22.0'), '/');
         $to = self::toWhatsAppRecipient($mobile);
+        $preview = self::buildMessagePreview($purpose, $body, $button);
+        $previewMeta = [
+            'raw_mobile' => $mobile,
+            'body_params' => array_values($body),
+            'button_param' => ($button !== null && $button !== '') ? $button : null,
+        ];
 
         if ($token === '' || $phoneNumberId === '') {
             self::logAttempt($to !== '' ? $to : $mobile, 'skipped', [
                 'template' => $template,
                 'purpose' => $purpose,
                 'error_message' => 'WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID is not set.',
+                'message_preview' => $preview,
                 'related_type' => $relatedType,
                 'related_id' => $relatedId,
+                'metadata' => $previewMeta,
             ]);
 
             return false;
@@ -529,9 +548,10 @@ class WhatsAppService
                 'template' => $template,
                 'purpose' => $purpose,
                 'error_message' => 'Mobile must be a valid Indian number (10 digits, or 91/0 prefixed). Got: '.$mobile,
+                'message_preview' => $preview,
                 'related_type' => $relatedType,
                 'related_id' => $relatedId,
-                'metadata' => ['raw_mobile' => $mobile, 'normalized' => $to],
+                'metadata' => array_merge($previewMeta, ['normalized' => $to]),
             ]);
 
             return false;
@@ -576,9 +596,10 @@ class WhatsAppService
                     'template' => $template,
                     'purpose' => $purpose,
                     'provider_message_id' => $messageId !== '' ? $messageId : null,
+                    'message_preview' => $preview,
                     'related_type' => $relatedType,
                     'related_id' => $relatedId,
-                    'metadata' => ['raw_mobile' => $mobile],
+                    'metadata' => $previewMeta,
                 ]);
 
                 return true;
@@ -596,13 +617,13 @@ class WhatsAppService
                 'template' => $template,
                 'purpose' => $purpose,
                 'error_message' => $error,
+                'message_preview' => $preview,
                 'related_type' => $relatedType,
                 'related_id' => $relatedId,
-                'metadata' => [
-                    'raw_mobile' => $mobile,
+                'metadata' => array_merge($previewMeta, [
                     'http_status' => $response->status(),
                     'response' => self::truncate($response->body()),
-                ],
+                ]),
             ]);
 
             return false;
@@ -615,13 +636,74 @@ class WhatsAppService
                 'template' => $template,
                 'purpose' => $purpose,
                 'error_message' => $e->getMessage(),
+                'message_preview' => $preview,
                 'related_type' => $relatedType,
                 'related_id' => $relatedId,
-                'metadata' => ['raw_mobile' => $mobile],
+                'metadata' => $previewMeta,
             ]);
 
             return false;
         }
+    }
+
+    /**
+     * Render the customer-facing text that Meta would send for this template.
+     *
+     * @param  array<int, string>  $body
+     */
+    private static function buildMessagePreview(string $purpose, array $body, ?string $button): string
+    {
+        $patterns = [
+            'otp' => '{{1}} is your verification code. For your security, do not share this code.',
+            'order_confirmed' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} (Total: {{4}}) is confirmed. Thank you for shopping with Haneri. We will notify you once your order is ready for dispatch.',
+            'order_dispatched' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been dispatched via {{4}}. Tracking AWB: {{5}}. Track your shipment using the link below.',
+            'order_out_for_delivery' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is out for delivery today with {{4}} (AWB: {{5}}). Please keep your phone reachable for the courier.',
+            'order_delivered' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been delivered by {{4}} (AWB: {{5}}). Thank you for shopping with Haneri.',
+            'order_undelivered' => 'Hi {{1}}, a delivery attempt for your Haneri order #{{2}} ({{3}}) was unsuccessful ({{4}}). Tracking AWB: {{5}}. The courier will attempt delivery again.',
+            'order_returned' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is being returned to origin by {{4}} (AWB: {{5}}). Please contact Haneri support if you still need it delivered.',
+            'order_cancelled' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} has been cancelled. {{4}} Please reach out to Haneri support if you need any help.',
+            'order_refunded' => 'Hi {{1}}, a refund of Rs. {{2}} for your Haneri order #{{3}} ({{4}}) has been initiated. Please allow 5-7 business days for it to reflect in your original payment method.',
+            'payment_failed' => 'Hi {{1}}, your payment of Rs. {{2}} for Haneri order #{{3}} could not be completed. You can retry payment anytime from your Haneri account.',
+            'checkout_incomplete' => 'Hi {{1}}, you left {{2}} in your Haneri cart. Complete your checkout whenever you are ready.',
+            'cart_coupon' => 'Hi {{1}}, your cart ({{2}}) is still waiting. Use code {{3}} for {{4}} off (valid until {{5}}).',
+            'order_ready_for_dispatch' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} is ready and awaiting collection by {{4}}. AWB: {{5}}. Tracking updates will become available once the courier processes your shipment.',
+            'refund_processed' => 'Hi {{1}}, your refund of Rs. {{2}} for Haneri order #{{3}} ({{4}}) has been processed. Refund reference: {{5}}. The amount will reflect in your account as per your payment provider\'s processing timeline.',
+            'cart_assistance' => 'Hi {{1}}, still considering {{2}}? If you have questions about product features or choosing the right fan, our team is here to help. Resume your purchase whenever you are ready.',
+            'installation_support' => 'Hi {{1}}, we hope you have received your new Haneri fan! For order #{{2}} ({{3}}), for assistance with installation, product setup or any other queries, please connect with our customer support team. We are happy to help!',
+            'admin_order_paid' => 'New paid order #{{1}} from {{2}} ({{3}}): {{4}} — Total {{5}}.',
+        ];
+
+        $values = array_values(array_map(
+            static fn ($value) => self::param((string) $value, '-'),
+            $body
+        ));
+
+        if (isset($patterns[$purpose])) {
+            $text = $patterns[$purpose];
+            foreach ($values as $index => $value) {
+                $text = str_replace('{{'.($index + 1).'}}', $value, $text);
+            }
+        } else {
+            $text = implode(' · ', array_filter($values, static fn ($value) => $value !== '' && $value !== '-'));
+            if ($text === '') {
+                $text = '(No body parameters)';
+            }
+        }
+
+        $button = $button !== null ? trim($button) : '';
+        if ($button !== '') {
+            $buttonLine = match ($purpose) {
+                'otp' => 'Copy code: '.$button,
+                'order_dispatched', 'order_out_for_delivery', 'order_undelivered' => 'Track order: https://haneri.com/track/'.$button,
+                'checkout_incomplete', 'cart_coupon', 'cart_assistance' => 'Open cart: https://haneri.com/cart?restore='.$button,
+                'installation_support' => 'Contact support: https://haneri.com/contact',
+                'admin_order_paid' => 'Open order: https://haneri.com/admin/orders/'.$button,
+                default => 'Open link: https://haneri.com/orders/access?token='.$button,
+            };
+            $text .= "\n\n".$buttonLine;
+        }
+
+        return $text;
     }
 
     /**
@@ -630,6 +712,7 @@ class WhatsAppService
      *   purpose?: string|null,
      *   provider_message_id?: string|null,
      *   error_message?: string|null,
+     *   message_preview?: string|null,
      *   related_type?: string|null,
      *   related_id?: string|int|null,
      *   metadata?: array<string, mixed>|null
