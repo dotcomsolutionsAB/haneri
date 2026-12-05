@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use App\Models\User;
 use App\Models\OrderModel;
+use App\services\OrderAccessService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -41,14 +42,13 @@ class OrderPlacedMail extends Mailable
         // All from .env (per your preference). Cast/default so a missing variable can never
         // throw a TypeError here — that used to swallow the confirmation email silently.
         $this->siteName        = (string) env('APP_NAME', 'Haneri');
-        $this->frontendUrl     = (string) env('APP_FRONTEND_URL', 'https://haneri.com');
+        $this->frontendUrl     = OrderAccessService::frontendUrl();
         $this->loginUrl        = (string) env('APP_LOGIN_URL', rtrim($this->frontendUrl, '/') . '/login');
         $this->supportEmail    = (string) env('MAIL_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS'));
         $this->techSupportEmail= (string) env('MAIL_TECH_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS'));
 
-        // Plain link to the order page; the storefront asks the customer to sign in when needed.
-        // (No API token in the URL: a never-expiring credential in an email link is a liability.)
-        $this->orderUrl = rtrim($this->frontendUrl, '/') . '/orders/' . $order->id;
+        // Expiring magic link: signs the customer in and opens this order.
+        $this->orderUrl = app(OrderAccessService::class)->urlFor($user, $order);
     }
 
     public function envelope(): Envelope

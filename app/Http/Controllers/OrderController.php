@@ -1506,6 +1506,20 @@ class OrderController extends Controller
         }
     }
 
+    /**
+     * Public magic-link redeem: signs the order owner in and returns the order id.
+     */
+    public function access(\Illuminate\Http\Request $request, \App\services\OrderAccessService $access)
+    {
+        $data = $request->validate([
+            'token' => 'required|string|max:80',
+        ]);
+
+        $result = $access->redeem($data['token']);
+
+        return response()->json($result['body'], $result['status']);
+    }
+
     // View details of a single order
     public function show($id)
     {

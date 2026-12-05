@@ -21,7 +21,7 @@ Order #{{ $order->id }}
 <p>Please track your shipment or contact our support team for assistance.</p>
 
 <p style="margin:24px 0;">
-    <a href="{{ $frontendUrl }}/account/orders/{{ $order->id }}"
+    <a href="{{ $orderUrl }}"
        style="display:inline-block; background-color:#CA5D27; color:#ffffff; text-decoration:none; padding:10px 20px; border-radius:6px; font-weight:600;">
         Track Your Order
     </a>

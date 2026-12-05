@@ -48,6 +48,7 @@ Route::post('/delivery/shipping-cost', [DelhiveryServiceController::class, 'getS
 Route::post('/delivery/track', [DelhiveryServiceController::class, 'trackShipments']);
 Route::post('/shiprocket/rates', [ShiprocketController::class, 'getShippingRates']);
 Route::match(['get', 'post'], '/cron/cancel-stale-orders', [CronController::class, 'cancelStaleOrders']);
+Route::post('/orders/access', [OrderController::class, 'access'])->middleware('throttle:20,1');
 
 // Route::middleware(['cors'])->group(function () {
     Route::prefix('cart')->group(function () {

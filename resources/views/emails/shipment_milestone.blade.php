@@ -13,7 +13,7 @@ Order #{{ $order->id }} • {{ $shipment->courier ?: 'Courier' }}
 <p>{{ $intro }}</p>
 
 @php
-    $orderUrl = $frontendUrl . '/account/orders/' . $order->id;
+    $orderUrl = $orderUrl ?? ($frontendUrl . '/orders/' . $order->id);
     $ctaLabel = match ($milestone) {
         'delivered' => 'View Order',
         'returned' => 'Contact Support',

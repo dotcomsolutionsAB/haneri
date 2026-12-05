@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\OrderModel;
+use App\services\OrderAccessService;
 use App\Models\OrderShipment;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
@@ -17,6 +18,7 @@ class ShipmentMilestoneMail extends Mailable
 
     public string $siteName;
     public string $frontendUrl;
+    public string $orderUrl;
     public string $supportEmail;
     public string $headline;
     public string $intro;
@@ -35,7 +37,8 @@ class ShipmentMilestoneMail extends Mailable
         public array $awbs,
     ) {
         $this->siteName = (string) env('APP_NAME', 'Haneri');
-        $this->frontendUrl = (string) env('APP_FRONTEND_URL', 'https://haneri.com');
+        $this->frontendUrl = OrderAccessService::frontendUrl();
+        $this->orderUrl = app(OrderAccessService::class)->urlFor($user, $order);
         $this->supportEmail = (string) env('MAIL_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS', 'info@haneri.in'));
         [$this->headline, $this->intro] = self::copy($milestone);
     }

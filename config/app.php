@@ -124,6 +124,8 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'frontend_url' => env('APP_FRONTEND_URL', 'https://haneri.com'),
+
     'redirect_after_register' => env('APP_REDIRECT_AFTER_REGISTER', env('APP_FRONTEND_URL', 'https://haneri.com')),
     'redirect_after_login'    => env('APP_REDIRECT_AFTER_LOGIN', env('APP_FRONTEND_URL', 'https://haneri.com')),
 

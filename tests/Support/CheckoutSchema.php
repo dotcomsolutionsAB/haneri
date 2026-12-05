@@ -238,6 +238,15 @@ class CheckoutSchema
             $t->timestamp('expires_at');
             $t->timestamps();
         });
+        Schema::create('t_order_access_links', function (Blueprint $t) {
+            $t->id();
+            $t->string('token', 80)->unique();
+            $t->unsignedBigInteger('user_id');
+            $t->unsignedBigInteger('order_id');
+            $t->timestamp('expires_at');
+            $t->timestamp('last_used_at')->nullable();
+            $t->timestamps();
+        });
         Schema::create('email_logs', function (Blueprint $t) {
             $t->id();
             $t->string('recipient_email');

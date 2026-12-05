@@ -23,7 +23,7 @@ Order #{{ $order->id }}
 <p>The amount will reflect in your account as per your payment provider's processing timeline.</p>
 
 <p style="margin:24px 0;">
-    <a href="{{ $frontendUrl }}/account/orders/{{ $order->id }}"
+    <a href="{{ $orderUrl }}"
        style="display:inline-block; background-color:#CA5D27; color:#ffffff; text-decoration:none; padding:10px 20px; border-radius:6px; font-weight:600;">
         View Order
     </a>

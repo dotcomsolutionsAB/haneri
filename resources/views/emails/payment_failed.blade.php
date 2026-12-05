@@ -21,7 +21,7 @@ Order #{{ $order->id }}
 <p>If any amount was debited by your bank, it is automatically reversed by the payment gateway within 5–7 business days. You can retry payment anytime from your Haneri account.</p>
 
 <p style="margin:24px 0;">
-    <a href="{{ $frontendUrl }}/account/orders/{{ $order->id }}"
+    <a href="{{ $orderUrl }}"
        style="display:inline-block; background-color:#CA5D27; color:#ffffff; text-decoration:none; padding:10px 20px; border-radius:6px; font-weight:600;">
         Retry Payment
     </a>

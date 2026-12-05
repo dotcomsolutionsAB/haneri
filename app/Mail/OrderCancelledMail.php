@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\OrderModel;
+use App\services\OrderAccessService;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -19,6 +20,7 @@ class OrderCancelledMail extends Mailable
     public string $note;
     public string $siteName;
     public string $frontendUrl;
+    public string $orderUrl;
     public string $supportEmail;
 
     public function __construct(
@@ -30,7 +32,8 @@ class OrderCancelledMail extends Mailable
         $this->user = $user;
         $this->note = $note;
         $this->siteName = (string) config('app.name', 'Haneri');
-        $this->frontendUrl = rtrim((string) config('app.frontend_url', env('APP_FRONTEND_URL', 'https://haneri.com')), '/');
+        $this->frontendUrl = OrderAccessService::frontendUrl();
+        $this->orderUrl = app(OrderAccessService::class)->urlFor($user, $order);
         $this->supportEmail = (string) (env('MAIL_SUPPORT_EMAIL') ?: env('MAIL_FROM_ADDRESS') ?: config('mail.from.address', 'info@haneri.com'));
     }
 
@@ -56,6 +59,7 @@ class OrderCancelledMail extends Mailable
                 'note' => $this->note,
                 'siteName' => $this->siteName,
                 'frontendUrl' => $this->frontendUrl,
+                'orderUrl' => $this->orderUrl,
                 'supportEmail' => $this->supportEmail,
             ],
         );
