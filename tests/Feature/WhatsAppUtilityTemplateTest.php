@@ -35,7 +35,8 @@ class WhatsAppUtilityTemplateTest extends TestCase
             'Santosh',
             '39',
             [['name' => 'FengShui Ceiling Fan', 'variant' => 'Espresso Walnut', 'qty' => 2]],
-            16990
+            16990,
+            'order-access-token-39'
         ));
 
         Http::assertSent(function ($request) {
@@ -51,7 +52,7 @@ class WhatsAppUtilityTemplateTest extends TestCase
                 && $body[1]['text'] === '39'
                 && $body[2]['text'] === 'FengShui Ceiling Fan (Espresso Walnut) x 2'
                 && $body[3]['text'] === '₹16,990.00'
-                && $template['components'][1]['parameters'][0]['text'] === '39';
+                && $template['components'][1]['parameters'][0]['text'] === 'order-access-token-39';
         });
     }
 
@@ -65,6 +66,7 @@ class WhatsAppUtilityTemplateTest extends TestCase
             '39',
             'FengShui Ceiling Fan (Espresso Walnut) x 2',
             'Delhivery',
+            '36348510000475',
             '36348510000475'
         ));
 
@@ -76,7 +78,8 @@ class WhatsAppUtilityTemplateTest extends TestCase
 
             return $request['template']['name'] === 'haneri_order_dispatched'
                 && $body[2]['text'] === 'FengShui Ceiling Fan (Espresso Walnut) x 2'
-                && $body[4]['text'] === '36348510000475';
+                && $body[4]['text'] === '36348510000475'
+                && $request['template']['components'][1]['parameters'][0]['text'] === '36348510000475';
         });
     }
 
@@ -135,7 +138,8 @@ class WhatsAppUtilityTemplateTest extends TestCase
             'Santosh',
             '39',
             [['name' => 'FengShui Ceiling Fan', 'qty' => 1]],
-            100
+            100,
+            'order-access-token-39'
         ));
 
         Http::assertNotSent(function ($request) {

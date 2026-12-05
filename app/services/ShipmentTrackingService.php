@@ -252,14 +252,25 @@ class ShipmentTrackingService
                 ]);
             }
 
-            if ($mobile !== '' && $order) {
+            $waybills = $this->waybills($locked);
+            $usesCourierTrack = in_array($milestone, ['dispatched', 'out_for_delivery', 'undelivered'], true);
+            $buttonSuffix = '';
+            if ($usesCourierTrack) {
+                // WhatsApp button → https://haneri.com/track/{awb} → courier site
+                $buttonSuffix = $waybills[0] ?? '';
+            } elseif ($user) {
+                $buttonSuffix = app(OrderAccessService::class)->tokenFor($user, $order);
+            }
+
+            if ($mobile !== '' && $order && $buttonSuffix !== '') {
                 WhatsAppService::sendShipmentMilestone(
                     $milestone,
                     $mobile,
                     $customerName,
                     (string) $order->id,
                     (string) ($locked->courier ?: 'Courier'),
-                    implode(', ', $this->waybills($locked)),
+                    implode(', ', $waybills),
+                    $buttonSuffix,
                     $status,
                     WhatsAppService::orderProducts($order)
                 );
@@ -474,6 +485,25 @@ class ShipmentTrackingService
         }
 
         return $links;
+    }
+
+    /**
+     * Public courier tracking URL for a known AWB (Delhivery or Shiprocket).
+     */
+    public function publicTrackingUrl(string $awb): ?string
+    {
+        $shipment = $this->findByAwb($awb);
+        if (! $shipment) {
+            return null;
+        }
+
+        foreach ($this->trackingLinks($shipment) as $link) {
+            if (($link['awb'] ?? '') === $awb) {
+                return $link['url'];
+            }
+        }
+
+        return $this->trackingLinks($shipment)[0]['url'] ?? null;
     }
 
     private function moveShipment(OrderShipment $shipment, string $milestone, ?Carbon $when): void

@@ -28,7 +28,7 @@ class RazorpayRefundWebhookTest extends TestCase
         Http::fake([
             'graph.facebook.com/*/messages' => Http::response(['messages' => [['id' => 'wamid.1']]], 200),
             'graph.facebook.com/*message_templates*' => Http::response([
-                'data' => [['name' => 'haneri_refund_processed', 'status' => 'APPROVED']],
+                'data' => [['name' => 'haneri_refund_processed_v2', 'status' => 'APPROVED']],
             ]),
         ]);
     }
@@ -58,8 +58,11 @@ class RazorpayRefundWebhookTest extends TestCase
 
         $sent = collect(Http::recorded())
             ->filter(fn ($pair) => str_contains($pair[0]->url(), '/messages')
-                && ($pair[0]['template']['name'] ?? null) === 'haneri_refund_processed');
+                && ($pair[0]['template']['name'] ?? null) === 'haneri_refund_processed_v2');
         $this->assertCount(1, $sent);
+        $button = $sent->first()[0]['template']['components'][1]['parameters'][0]['text'] ?? null;
+        $this->assertNotEmpty($button);
+        $this->assertNotSame((string) $order->id, $button);
     }
 
     public function test_refund_for_an_unknown_payment_is_ignored(): void

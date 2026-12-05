@@ -33,6 +33,7 @@ use App\Http\Controllers\SiteConfigController;
 use App\Http\Controllers\AbandonedCartController;
 use App\Http\Controllers\CronController;
 use App\Http\Controllers\ShipmentWebhookController;
+use App\Http\Controllers\TrackingRedirectController;
 
 Route::post('/register', [AuthController::class, 'register']); // Register (normal or Google)
 Route::post('/login/{otp?}', [AuthController::class, 'login']); // Login (normal, OTP, or Google)
@@ -49,6 +50,7 @@ Route::post('/delivery/track', [DelhiveryServiceController::class, 'trackShipmen
 Route::post('/shiprocket/rates', [ShiprocketController::class, 'getShippingRates']);
 Route::match(['get', 'post'], '/cron/cancel-stale-orders', [CronController::class, 'cancelStaleOrders']);
 Route::post('/orders/access', [OrderController::class, 'access'])->middleware('throttle:20,1');
+Route::get('/track/{awb}', [TrackingRedirectController::class, 'show'])->middleware('throttle:60,1');
 
 // Route::middleware(['cors'])->group(function () {
     Route::prefix('cart')->group(function () {

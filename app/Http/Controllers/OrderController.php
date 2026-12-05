@@ -1445,11 +1445,13 @@ class OrderController extends Controller
                         $note = $oldPaymentStatus === 'paid'
                             ? 'Your refund will be initiated shortly to your original payment method.'
                             : 'No payment was charged for this order.';
+                        $accessToken = app(\App\services\OrderAccessService::class)->tokenFor($orderUser, $order);
                         \App\services\WhatsAppService::sendOrderCancelled(
                             (string) $orderUser->mobile,
                             (string) $orderUser->name,
                             (string) $order->id,
                             \App\services\WhatsAppService::orderProducts($order),
+                            $accessToken,
                             $note
                         );
                     } elseif (
@@ -1461,14 +1463,16 @@ class OrderController extends Controller
                             (string) $orderUser->name,
                             (string) $order->id,
                             \App\services\WhatsAppService::orderProducts($order),
-                            (float) $order->total_amount
+                            (float) $order->total_amount,
+                            app(\App\services\OrderAccessService::class)->tokenFor($orderUser, $order)
                         );
                     } elseif ($newPaymentStatus === 'failed' && $oldPaymentStatus !== 'failed') {
                         \App\services\WhatsAppService::sendPaymentFailed(
                             (string) $orderUser->mobile,
                             (string) $orderUser->name,
                             (string) $order->id,
-                            (float) $order->total_amount
+                            (float) $order->total_amount,
+                            app(\App\services\OrderAccessService::class)->tokenFor($orderUser, $order)
                         );
                     }
                 }

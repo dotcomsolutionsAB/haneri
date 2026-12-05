@@ -80,6 +80,7 @@ class StaleOrderService
                 (string) $user->name,
                 (string) $order->id,
                 WhatsAppService::orderProducts($order),
+                app(OrderAccessService::class)->tokenFor($user, $order),
                 'This unpaid order was automatically cancelled after the payment window expired.'
             );
         }

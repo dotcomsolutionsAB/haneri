@@ -17,18 +17,24 @@ class OrderAccessService
     }
 
     /**
-     * Signed storefront URL that logs the customer in and opens this order.
+     * Create a one-order access token (used by email and WhatsApp CTA buttons).
      */
-    public function urlFor(User $user, OrderModel $order): string
+    public function tokenFor(User $user, OrderModel $order): string
     {
-        $link = OrderAccessLink::create([
+        return OrderAccessLink::create([
             'token' => Str::random(40),
             'user_id' => $user->id,
             'order_id' => $order->id,
             'expires_at' => now()->addDays(self::EXPIRE_DAYS),
-        ]);
+        ])->token;
+    }
 
-        return self::frontendUrl() . '/orders/access?token=' . $link->token;
+    /**
+     * Signed storefront URL that logs the customer in and opens this order.
+     */
+    public function urlFor(User $user, OrderModel $order): string
+    {
+        return self::frontendUrl() . '/orders/access?token=' . $this->tokenFor($user, $order);
     }
 
     /**

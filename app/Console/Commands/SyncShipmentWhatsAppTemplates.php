@@ -18,10 +18,38 @@ class SyncShipmentWhatsAppTemplates extends Command
         $version = (string) config('services.whatsapp.api_version', 'v22.0');
         $language = (string) config('services.whatsapp.utility_language', 'en');
         $frontendUrl = rtrim((string) config('app.frontend_url', env('APP_FRONTEND_URL', 'https://haneri.com')), '/');
+        if (str_contains($frontendUrl, 'localhost') || str_contains($frontendUrl, '127.0.0.1')) {
+            $frontendUrl = 'https://haneri.com';
+        }
+        $orderAccessUrl = $frontendUrl . '/orders/access?token={{1}}';
+        $orderAccessExample = ['a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0'];
+        $orderTrackUrl = $frontendUrl . '/track/{{1}}';
+        $orderTrackExample = ['36348510000475'];
 
         $templates = [
             [
-                'name' => (string) config('services.whatsapp.order_dispatched_template', 'haneri_order_dispatched'),
+                'name' => (string) config('services.whatsapp.order_confirmed_template', 'haneri_order_confirmed_v2'),
+                'category' => 'UTILITY',
+                'language' => $language,
+                'components' => [
+                    [
+                        'type' => 'BODY',
+                        'text' => 'Hi {{1}}, your Haneri order #{{2}} for {{3}} (Total: {{4}}) is confirmed. Thank you for shopping with Haneri. We will notify you once your order is ready for dispatch.',
+                        'example' => ['body_text' => [['Arnav', '1042', 'Haneri Aura BLDC Ceiling Fan (Matte White) x 1', '₹16,990.00']]],
+                    ],
+                    [
+                        'type' => 'BUTTONS',
+                        'buttons' => [[
+                            'type' => 'URL',
+                            'text' => 'View order',
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'name' => (string) config('services.whatsapp.order_dispatched_template', 'haneri_order_dispatched_v4'),
                 'category' => 'UTILITY',
                 'language' => $language,
                 'components' => [
@@ -34,15 +62,15 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'type' => 'BUTTONS',
                         'buttons' => [[
                             'type' => 'URL',
-                            'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'text' => 'Track order',
+                            'url' => $orderTrackUrl,
+                            'example' => $orderTrackExample,
                         ]],
                     ],
                 ],
             ],
             [
-                'name' => (string) config('services.whatsapp.order_ofd_template', 'haneri_order_out_for_delivery'),
+                'name' => (string) config('services.whatsapp.order_ofd_template', 'haneri_order_out_for_delivery_v4'),
                 'category' => 'UTILITY',
                 'language' => $language,
                 'components' => [
@@ -55,9 +83,9 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'type' => 'BUTTONS',
                         'buttons' => [[
                             'type' => 'URL',
-                            'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'text' => 'Track order',
+                            'url' => $orderTrackUrl,
+                            'example' => $orderTrackExample,
                         ]],
                     ],
                 ],
@@ -77,14 +105,14 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'buttons' => [[
                             'type' => 'URL',
                             'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
                         ]],
                     ],
                 ],
             ],
             [
-                'name' => (string) config('services.whatsapp.order_undelivered_template', 'haneri_order_undelivered'),
+                'name' => (string) config('services.whatsapp.order_undelivered_template', 'haneri_order_undelivered_v4'),
                 'category' => 'UTILITY',
                 'language' => $language,
                 'components' => [
@@ -97,9 +125,9 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'type' => 'BUTTONS',
                         'buttons' => [[
                             'type' => 'URL',
-                            'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'text' => 'Track order',
+                            'url' => $orderTrackUrl,
+                            'example' => $orderTrackExample,
                         ]],
                     ],
                 ],
@@ -119,8 +147,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'buttons' => [[
                             'type' => 'URL',
                             'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
                         ]],
                     ],
                 ],
@@ -140,8 +168,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'buttons' => [[
                             'type' => 'URL',
                             'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
                         ]],
                     ],
                 ],
@@ -161,8 +189,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'buttons' => [[
                             'type' => 'URL',
                             'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
                         ]],
                     ],
                 ],
@@ -182,8 +210,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'buttons' => [[
                             'type' => 'URL',
                             'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
                         ]],
                     ],
                 ],
@@ -203,8 +231,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'buttons' => [[
                             'type' => 'URL',
                             'text' => 'Track your order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
                         ]],
                     ],
                 ],
@@ -224,8 +252,8 @@ class SyncShipmentWhatsAppTemplates extends Command
                         'buttons' => [[
                             'type' => 'URL',
                             'text' => 'View order',
-                            'url' => $frontendUrl . '/account/orders/{{1}}',
-                            'example' => ['1042'],
+                            'url' => $orderAccessUrl,
+                            'example' => $orderAccessExample,
                         ]],
                     ],
                 ],

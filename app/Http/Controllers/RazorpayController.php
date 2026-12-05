@@ -16,6 +16,7 @@ use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Models\EmailLog;
+use App\services\OrderAccessService;
 use App\services\WhatsAppService;
 
 class RazorpayController extends Controller
@@ -482,7 +483,8 @@ class RazorpayController extends Controller
                 (string) $order->id,
                 WhatsAppService::orderProducts($order),
                 (float) ($order->refund_amount ?? $order->total_amount),
-                (string) ($order->razorpay_refund_id ?? '')
+                (string) ($order->razorpay_refund_id ?? ''),
+                app(OrderAccessService::class)->tokenFor($orderUser, $order)
             );
         }
     }
@@ -518,7 +520,8 @@ class RazorpayController extends Controller
                 (string) $orderUser->mobile,
                 (string) $orderUser->name,
                 (string) $order->id,
-                (float) $order->total_amount
+                (float) $order->total_amount,
+                app(OrderAccessService::class)->tokenFor($orderUser, $order)
             );
         }
     }
@@ -673,7 +676,8 @@ class RazorpayController extends Controller
                 (string) $orderUser->name,
                 (string) $order->id,
                 $items,
-                (float) $order->total_amount
+                (float) $order->total_amount,
+                app(OrderAccessService::class)->tokenFor($orderUser, $order)
             );
 
             if ($customerNotified) {
