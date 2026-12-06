@@ -348,12 +348,22 @@ class ShiprocketController extends Controller
         $orderItems = [];
         $subTotal = 0;
 
+        // Coupon discount lives on the order, so scale line prices to what was actually paid.
+        $itemsGross = 0.0;
+        foreach ($order->items as $it) {
+            $itemsGross += (float) ($it->price ?? 0) * max(1, (int) ($it->quantity ?? 1));
+        }
+        $couponDiscount = (float) ($order->discount_amount ?? 0);
+        $discountScale = ($couponDiscount > 0 && $itemsGross > 0)
+            ? max(0.0, min(1.0, ($itemsGross - $couponDiscount) / $itemsGross))
+            : 1.0;
+
         foreach ($order->items as $it) {
             $name = $it->product->item_name ?? $it->product->name ?? ('Product ' . $it->product_id);
             $sku  = $it->product->sku ?? $it->product->product_code ?? ('SKU-' . $it->product_id);
 
             $units = (int) ($it->quantity ?? 1);
-            $price = (float) ($it->price ?? 0);
+            $price = round((float) ($it->price ?? 0) * $discountScale, 2);
 
             $orderItems[] = [
                 'name' => $name,

@@ -1301,9 +1301,11 @@ class DelhiveryServiceController extends Controller
             return $packages;
         }
 
+        $order = OrderModel::find($orderId);
         $items = OrderItemModel::where('order_id', $orderId)->orderBy('id')->get();
         $byId = $items->keyBy('id');
         $isCod = strcasecmp($paymentMode, 'COD') === 0;
+        $discountScale = $this->couponDiscountScale($order, $items);
 
         $resolvedItemIds = [];
         foreach ($packages as $i => $package) {
@@ -1343,6 +1345,9 @@ class DelhiveryServiceController extends Controller
             if ($lineTotal < 1) {
                 continue;
             }
+            // Coupon discount is stored on the order, not on order items: apply it here
+            // so the invoice value punched to Delhivery matches what the customer paid.
+            $lineTotal = round($lineTotal * $discountScale, 2);
 
             $boxCount = count($indexes);
             $unitAmount = round($lineTotal / $boxCount, 2);
@@ -1357,7 +1362,44 @@ class DelhiveryServiceController extends Controller
             }
         }
 
+        // COD must collect the full payable amount (discounted goods + shipping).
+        if ($isCod && $order && $packages !== []) {
+            $lastIndex = array_key_last($packages);
+            $codSum = 0.0;
+            foreach ($packages as $package) {
+                $codSum += (float) ($package['cod_amount'] ?? 0);
+            }
+            $diff = round((float) $order->total_amount - $codSum, 2);
+            if (abs($diff) >= 0.01 && isset($packages[$lastIndex]['cod_amount'])) {
+                $packages[$lastIndex]['cod_amount'] = max(0.0, round((float) $packages[$lastIndex]['cod_amount'] + $diff, 2));
+            }
+        }
+
         return $packages;
+    }
+
+    /**
+     * Ratio (0..1] that turns undiscounted order-item prices into what the customer
+     * actually paid for the goods after the coupon was applied.
+     */
+    private function couponDiscountScale(?OrderModel $order, $items): float
+    {
+        if (!$order) {
+            return 1.0;
+        }
+        $discount = (float) ($order->discount_amount ?? 0);
+        if ($discount <= 0) {
+            return 1.0;
+        }
+        $subtotal = 0.0;
+        foreach ($items as $item) {
+            $subtotal += ((float) $item->price) * max(1, (int) $item->quantity);
+        }
+        if ($subtotal <= 0) {
+            return 1.0;
+        }
+
+        return max(0.0, min(1.0, ($subtotal - $discount) / $subtotal));
     }
 
     /**
@@ -1589,6 +1631,7 @@ class DelhiveryServiceController extends Controller
         $totalWeight = 0.0;
         $packages = [];
         $paymentModePreview = $order->payment_status === 'paid' ? 'Prepaid' : 'COD';
+        $discountScale = $this->couponDiscountScale($order, $items);
 
         foreach ($items as $item) {
             $name = optional($item->product)->name ?? ('Product #'.$item->product_id);
@@ -1610,7 +1653,7 @@ class DelhiveryServiceController extends Controller
 
             // Each unit ships in its own carton. Delhivery multi-box starts only
             // when there is more than one package, so quantity 2 must be 2 boxes.
-            $lineTotal = round(((float) $item->price) * $qty, 2);
+            $lineTotal = round(((float) $item->price) * $qty * $discountScale, 2);
             $unitAmount = round($lineTotal / $qty, 2);
             for ($n = 1; $n <= $qty; $n++) {
                 $boxAmount = $n === $qty
