@@ -207,7 +207,9 @@ class WhatsAppService
             (string) config('services.whatsapp.installation_support_template', 'haneri_installation_support'),
             $mobile,
             [self::name($name), $orderId, self::param($products, 'your Haneri fan')],
-            $orderId,
+            // The template's "Contact support" button is a static URL with no {{1}},
+            // so sending a button parameter makes Meta reject it (param count mismatch).
+            '',
             'installation_support',
             'order',
             $orderId
@@ -691,7 +693,9 @@ class WhatsAppService
         }
 
         $button = $button !== null ? trim($button) : '';
-        if ($button !== '') {
+        if ($purpose === 'installation_support') {
+            $text .= "\n\nContact support: https://haneri.com/contact";
+        } elseif ($button !== '') {
             $buttonLine = match ($purpose) {
                 'otp' => 'Copy code: '.$button,
                 'order_dispatched', 'order_out_for_delivery', 'order_undelivered' => 'Track order: https://haneri.com/track/'.$button,
