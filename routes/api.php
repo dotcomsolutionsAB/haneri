@@ -160,6 +160,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         // for all users 
         Route::post('/all_users', [UserController::class, 'fetchUsers']); // List all users for admin
         Route::delete('/delete/{id}', [UserController::class, 'deleteUser']);
+        Route::post('/users/{id}/impersonate', [UserController::class, 'impersonate']);
 
         Route::prefix('users')->group(function () {
             Route::get('/admin_dashboard', [UserController::class, 'record_count']); //get product count

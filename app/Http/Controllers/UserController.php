@@ -755,4 +755,76 @@ class UserController extends Controller
         return $merged;
     }
 
+    /**
+     * Issue a short-lived Sanctum token so an admin can browse the storefront as this user.
+     */
+    public function impersonate(Request $request, $id)
+    {
+        $admin = $request->user();
+        if (($admin->role ?? null) !== 'admin') {
+            return response()->json([
+                'code' => 403,
+                'success' => false,
+                'message' => 'Only admins can impersonate users.',
+                'data' => [],
+            ], 403);
+        }
+
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json([
+                'code' => 404,
+                'success' => false,
+                'message' => 'User not found.',
+                'data' => [],
+            ], 404);
+        }
+
+        if ((int) $user->id === (int) $admin->id) {
+            return response()->json([
+                'code' => 422,
+                'success' => false,
+                'message' => 'You cannot impersonate your own account.',
+                'data' => [],
+            ], 422);
+        }
+
+        if (($user->role ?? '') === 'admin') {
+            return response()->json([
+                'code' => 422,
+                'success' => false,
+                'message' => 'Admin accounts cannot be impersonated.',
+                'data' => [],
+            ], 422);
+        }
+
+        $tokenName = 'impersonation:'.$admin->id;
+        $user->tokens()->where('name', $tokenName)->delete();
+        $token = $user->createToken($tokenName)->plainTextToken;
+
+        Log::info('Admin impersonated user', [
+            'admin_id' => $admin->id,
+            'user_id' => $user->id,
+            'user_role' => $user->role,
+        ]);
+
+        return response()->json([
+            'code' => 200,
+            'success' => true,
+            'message' => 'Impersonation started.',
+            'data' => [
+                'token' => $token,
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'mobile' => $user->mobile,
+                    'role' => $user->role,
+                    'selected_type' => $user->selected_type,
+                    'gstin' => $user->gstin,
+                ],
+            ],
+        ]);
+    }
+
 }
