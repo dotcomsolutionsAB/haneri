@@ -2,7 +2,7 @@
 
 namespace Tests\Unit;
 
-use App\Services\DelhiveryService;
+use App\services\DelhiveryService;
 use PHPUnit\Framework\TestCase;
 
 class DelhiveryWarehouseMatchTest extends TestCase

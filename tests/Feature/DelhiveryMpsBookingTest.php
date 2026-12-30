@@ -7,7 +7,7 @@ use App\Models\OrderModel;
 use App\Models\ProductModel;
 use App\Models\UploadModel;
 use App\Models\User;
-use App\Services\DelhiveryService;
+use App\services\DelhiveryService;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\CheckoutSchema;
 use Tests\TestCase;

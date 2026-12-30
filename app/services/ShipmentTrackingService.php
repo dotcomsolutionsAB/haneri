@@ -8,8 +8,6 @@ use App\Mail\ShipmentMilestoneMail;
 use App\Models\EmailLog;
 use App\Models\OrderModel;
 use App\Models\OrderShipment;
-use App\Services\DelhiveryService;
-use App\Services\ShiprocketService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
