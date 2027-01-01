@@ -24,8 +24,11 @@ class ShipmentTrackingService
 
     /**
      * Pull every open booking and apply the carrier's current status.
+     *
+     * With $notify = false the statuses are updated and the milestones recorded as
+     * already handled, but customers are not messaged (catch-up after an outage).
      */
-    public function syncOpenShipments(): int
+    public function syncOpenShipments(bool $notify = true): int
     {
         $shipments = OrderShipment::query()
             ->whereIn('status', ['booked', 'in_transit'])
@@ -48,7 +51,7 @@ class ShipmentTrackingService
                         $awb
                     );
                     if ($scan) {
-                        $this->apply($shipment, $scan);
+                        $this->apply($shipment, $scan, $notify);
                         $processed++;
                     }
                 } catch (\Throwable $e) {
@@ -68,9 +71,9 @@ class ShipmentTrackingService
 
         if ($delhiveryAwbs !== []) {
             try {
-                $payload = (new DelhiveryService())->trackShipments(array_keys($delhiveryAwbs));
+                $payload = app(DelhiveryService::class)->trackShipments(array_keys($delhiveryAwbs));
                 foreach ($this->scansFromDelhivery(is_array($payload) ? $payload : []) as $scan) {
-                    $this->applyAwb($scan);
+                    $this->applyAwb($scan, $notify);
                     $processed++;
                 }
             } catch (\Throwable $e) {
@@ -106,7 +109,7 @@ class ShipmentTrackingService
      * @param  array<string, mixed>  $scan
      * @return array{matched:bool,emailed:?string,milestone:?string}
      */
-    public function applyAwb(array $scan): array
+    public function applyAwb(array $scan, bool $notify = true): array
     {
         $awb = trim((string) ($scan['awb'] ?? ''));
         $shipment = $awb !== '' ? $this->findByAwb($awb) : null;
@@ -114,7 +117,7 @@ class ShipmentTrackingService
             return ['matched' => false, 'emailed' => null, 'milestone' => null];
         }
 
-        return $this->apply($shipment, $scan);
+        return $this->apply($shipment, $scan, $notify);
     }
 
     /**
@@ -137,7 +140,7 @@ class ShipmentTrackingService
      * @param  array<string, mixed>  $scan
      * @return array{matched:bool,emailed:?string,milestone:?string}
      */
-    public function apply(OrderShipment $shipment, array $scan): array
+    public function apply(OrderShipment $shipment, array $scan, bool $notify = true): array
     {
         $status = trim((string) ($scan['status'] ?? ''));
         $milestone = $scan['milestone'] ?? $this->milestone($status, $scan['status_type'] ?? null);
@@ -145,7 +148,7 @@ class ShipmentTrackingService
         $location = trim((string) ($scan['location'] ?? ''));
         $emailed = null;
 
-        DB::transaction(function () use ($shipment, $status, $milestone, $when, $location, &$emailed) {
+        DB::transaction(function () use ($shipment, $status, $milestone, $when, $location, $notify, &$emailed) {
             $locked = OrderShipment::query()->lockForUpdate()->find($shipment->id);
             if (! $locked || $status === '') {
                 return;
@@ -181,6 +184,20 @@ class ShipmentTrackingService
             $locked->save();
             if ($order) {
                 $order->save();
+            }
+
+            if (! $notify) {
+                if ($milestone && ! $closed) {
+                    $sent[] = $milestone;
+                    if ($milestone === 'delivered') {
+                        // Also suppress the follow-up that is sent after delivery.
+                        $sent[] = InstallationSupportService::MILESTONE;
+                    }
+                    $locked->milestones_sent = array_values(array_unique($sent));
+                    $locked->save();
+                }
+
+                return;
             }
 
             if ($silent) {
