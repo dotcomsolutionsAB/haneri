@@ -14,7 +14,7 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->updated_at)->format
 
 <div style="background-color:#dff2f0; border-left:4px solid #005D5A; padding:15px; margin:20px 0;">
     <p style="margin:0 0 6px 0;"><strong>Status:</strong> {{ ucfirst($order->status) }}</p>
-    <p style="margin:0 0 6px 0;"><strong>Payment:</strong> {{ ucfirst($order->payment_status) }}</p>
+    <p style="margin:0 0 6px 0;"><strong>Payment:</strong> {{ $order->paymentStatusLabel() }}</p>
     <p style="margin:0 0 6px 0;"><strong>Delivery Status:</strong> {{ ucfirst($order->delivery_status) }}</p>
 </div>
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 use App\Models\QuotationModel;
 use App\Models\QuotationItemModel;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\File;
 use Mpdf\Mpdf;
@@ -202,9 +203,8 @@ class InvoiceController extends Controller
     private function invoiceAccessDenied(OrderModel $order)
     {
         $status = strtolower((string) $order->status);
-        $paymentStatus = strtolower((string) $order->payment_status);
 
-        if (in_array($status, ['cancelled', 'refunded'], true) || $paymentStatus !== 'paid') {
+        if (in_array($status, ['cancelled', 'refunded'], true) || ! $order->isConfirmedByPayment()) {
             return response()->json([
                 'code' => 422,
                 'success' => false,
@@ -220,7 +220,7 @@ class InvoiceController extends Controller
     {
         $validated = $request->validate([
             'status'           => 'nullable|in:pending,processing,dispatched,completed,cancelled,refunded',
-            'payment_status'   => 'nullable|in:pending,paid,failed',
+            'payment_status'   => 'nullable|in:pending,partially_paid,paid,failed',
             'delivery_status'  => 'nullable|in:pending,accepted,arrived,completed,cancelled',
         ]);
 
@@ -233,6 +233,25 @@ class InvoiceController extends Controller
                 'message' => 'Order not found.',
                 'data'    => [],
             ], 404);
+        }
+
+        // Part COD money is tracked per part, so its payment status is never set by hand:
+        // Razorpay confirms the advance and "Mark balance received" records the rest.
+        if (! empty($validated['payment_status']) && $validated['payment_status'] === $order->payment_status) {
+            unset($validated['payment_status']);
+        }
+        if (
+            ! empty($validated['payment_status'])
+            && ($order->isPartCod() || $validated['payment_status'] === OrderModel::PARTIALLY_PAID)
+        ) {
+            return response()->json([
+                'code'    => 422,
+                'success' => false,
+                'message' => $order->isPartCod()
+                    ? 'The payment status of a Part COD order cannot be changed here. Use "Mark balance received" once the balance has reached you.'
+                    : 'Only Part COD orders can be partially paid.',
+                'data'    => [],
+            ], 422);
         }
 
         $oldStatus        = $order->status;
@@ -276,7 +295,7 @@ class InvoiceController extends Controller
          * Create if missing; regenerate when payment/status just changed so discounts apply.
          */
         if (
-            $order->payment_status === 'paid' &&
+            $order->isConfirmedByPayment() &&
             !in_array(strtolower((string) $order->status), ['cancelled', 'refunded'], true) &&
             (
                 !$order->invoice_id ||
@@ -339,6 +358,52 @@ class InvoiceController extends Controller
         ], 200);
     }
     
+    /**
+     * Admin: the balance of a Part COD order has reached us. Delivery alone does not prove that,
+     * because the courier collects first and pays out later.
+     */
+    public function markBalanceReceived(int $id)
+    {
+        return DB::transaction(function () use ($id) {
+            $order = OrderModel::where('id', $id)->lockForUpdate()->first();
+            if (! $order) {
+                return response()->json(['success' => false, 'message' => 'Order not found.'], 404);
+            }
+            if (! $order->isPartiallyPaid() || in_array($order->status, ['cancelled', 'refunded'], true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This order has no balance waiting to be received.',
+                ], 422);
+            }
+
+            PaymentModel::create([
+                'method' => 'COD',
+                'razorpay_payment_id' => null,
+                'amount' => $order->balance_amount,
+                'status' => 'paid',
+                'order_id' => $order->id,
+                'razorpay_order_id' => '', // collected by the courier, not by Razorpay
+                'user' => $order->user_id,
+            ]);
+
+            $order->payment_status = 'paid';
+            $order->balance_collected_at = now();
+            $order->save();
+
+            Log::info('Part COD balance received', ['order_id' => $order->id, 'admin_id' => auth()->id()]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Balance marked as received. The order is now fully paid.',
+                'data' => [
+                    'id' => $order->id,
+                    'payment_status' => $order->payment_status,
+                    'balance_collected_at' => $order->balance_collected_at->toIso8601String(),
+                ],
+            ]);
+        });
+    }
+
     private function generateOrderInvoice(OrderModel $order, bool $force = false): void
     {
         if ($order->invoice_id && !$force) {

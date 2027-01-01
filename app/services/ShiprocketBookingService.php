@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Http;
 
 class ShiprocketBookingService
 {
+    public const PART_COD_BLOCKED = 'Part COD orders can only be shipped with Delhivery.';
+
     public function __construct(private ShiprocketApi $shiprocket)
     {
     }
@@ -28,6 +30,9 @@ class ShiprocketBookingService
         }
         if ($order->items->isEmpty()) {
             return $this->response(422, false, 'Order has no items.');
+        }
+        if ($order->isPartCod()) {
+            return $this->response(422, false, self::PART_COD_BLOCKED);
         }
 
         $existing = OrderShipment::where('order_id', $order->id)

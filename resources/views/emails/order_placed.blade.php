@@ -15,7 +15,7 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->created_at)->format
 
 <div style="background-color:#dff2f0; border-left:4px solid #005D5A; padding:15px; margin:20px 0;">
     <p style="margin:0 0 6px 0;"><strong>Status:</strong> {{ ucfirst($order->status) }}</p>
-    <p style="margin:0 0 6px 0;"><strong>Payment:</strong> {{ ucfirst($order->payment_status) }}</p>
+    <p style="margin:0 0 6px 0;"><strong>Payment:</strong> {{ $order->paymentStatusLabel() }}</p>
     <p style="margin:0;"><strong>Shipping Address:</strong> {{ $order->shipping_address }}</p>
 </div>
 
@@ -47,6 +47,16 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->created_at)->format
         <td align="right" style="padding:6px 0;"><strong>Grand Total:</strong></td>
         <td align="right" style="padding:6px 0; width:140px;">₹ {{ number_format((float)$order->total_amount, 2) }}</td>
     </tr>
+    @if ($order->isPartCod())
+    <tr>
+        <td align="right" style="padding:6px 0;">Paid online:</td>
+        <td align="right" style="padding:6px 0;">₹ {{ number_format((float)$order->advance_amount, 2) }}</td>
+    </tr>
+    <tr>
+        <td align="right" style="padding:6px 0;"><strong>Pay on delivery:</strong></td>
+        <td align="right" style="padding:6px 0;"><strong>₹ {{ number_format((float)$order->balance_amount, 2) }}</strong></td>
+    </tr>
+    @endif
 </table>
 
 <p style="margin:22px 0;">

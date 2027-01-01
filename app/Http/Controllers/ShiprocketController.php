@@ -196,6 +196,14 @@ class ShiprocketController extends Controller
         $order = OrderModel::with(['user', 'items.product'])
             ->where('id', $order_id)
             ->first();
+        if ($order?->isPartCod()) {
+            return response()->json([
+                'code' => 422,
+                'success' => false,
+                'message' => ShiprocketBookingService::PART_COD_BLOCKED,
+                'data' => [],
+            ], 422);
+        }
 
         if (!$order) {
             return response()->json([
@@ -654,6 +662,14 @@ class ShiprocketController extends Controller
 
         // fetch order just to get user_id
         $order = OrderModel::with('user')->findOrFail($orderId);
+        if ($order->isPartCod()) {
+            return response()->json([
+                'code' => 422,
+                'success' => false,
+                'message' => ShiprocketBookingService::PART_COD_BLOCKED,
+                'data' => [],
+            ], 422);
+        }
 
         // prevent duplicate shiprocket shipment
         $existing = OrderShipment::where('order_id', $orderId)

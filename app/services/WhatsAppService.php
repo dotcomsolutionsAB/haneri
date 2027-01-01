@@ -29,15 +29,26 @@ class WhatsAppService
         );
     }
 
+    /** Order total for a message. Part COD also says what was paid and what is due at the door. */
+    public static function orderAmount(\App\Models\OrderModel $order): string
+    {
+        $total = self::money((float) $order->total_amount);
+
+        return $order->isPartCod()
+            ? $total.' (paid '.self::money((float) $order->advance_amount)
+                .', due on delivery '.self::money((float) $order->balance_amount).')'
+            : $total;
+    }
+
     /**
      * @param  array<int, array{name?:string,variant?:?string,qty?:int}>  $items
      */
-    public static function sendOrderConfirmed(string $mobile, string $name, string $orderId, array $items, float $amount, string $accessToken): bool
+    public static function sendOrderConfirmed(string $mobile, string $name, string $orderId, array $items, float|string $amount, string $accessToken): bool
     {
         return self::sendUtility(
             (string) config('services.whatsapp.order_confirmed_template', 'haneri_order_confirmed_v2'),
             $mobile,
-            [self::name($name), $orderId, self::summarizeItems($items), self::money($amount)],
+            [self::name($name), $orderId, self::summarizeItems($items), is_string($amount) ? $amount : self::money($amount)],
             $accessToken,
             'order_confirmed',
             'order',
@@ -308,7 +319,7 @@ class WhatsAppService
         string $orderId,
         string $customer,
         array $items,
-        float $amount
+        float|string $amount
     ): bool {
         return self::sendUtility(
             (string) config('services.whatsapp.admin_order_template', 'haneri_admin_order_paid'),
@@ -318,7 +329,7 @@ class WhatsAppService
                 $orderId,
                 self::param($customer, 'Customer'),
                 self::summarizeItems($items),
-                self::money($amount),
+                is_string($amount) ? $amount : self::money($amount),
             ],
             $orderId,
             'admin_order_paid',

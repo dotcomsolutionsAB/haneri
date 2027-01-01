@@ -17,7 +17,7 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->created_at)->format
     @if(!empty($user->mobile))
         <p style="margin:0 0 6px 0;"><strong>Mobile:</strong> {{ $user->mobile }}</p>
     @endif
-    <p style="margin:0 0 6px 0;"><strong>Payment:</strong> {{ ucfirst($order->payment_status) }}</p>
+    <p style="margin:0 0 6px 0;"><strong>Payment:</strong> {{ $order->paymentStatusLabel() }}</p>
     <p style="margin:0;"><strong>Shipping address:</strong> {{ $order->shipping_address }}</p>
 </div>
 
@@ -42,7 +42,12 @@ Order #{{ $order->id }} • {{ \Carbon\Carbon::parse($order->created_at)->format
     </tbody>
 </table>
 
-<p style="margin:0 0 22px 0; text-align:right;"><strong>Grand total:</strong> ₹ {{ number_format((float) $order->total_amount, 2) }}</p>
+<p style="margin:0 0 22px 0; text-align:right;"><strong>Grand total:</strong> ₹ {{ number_format((float) $order->total_amount, 2) }}
+    @if ($order->isPartCod())
+        <br>Advance paid online: ₹ {{ number_format((float) $order->advance_amount, 2) }}
+        <br><strong>Balance to collect on delivery:</strong> ₹ {{ number_format((float) $order->balance_amount, 2) }}
+    @endif
+</p>
 
 <p style="margin:22px 0;">
     <a href="{{ $orderUrl }}"

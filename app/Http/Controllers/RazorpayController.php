@@ -115,7 +115,7 @@ class RazorpayController extends Controller
                         ->where('razorpay_order_id', $razorpayOrderId)
                         ->first();
 
-                    if ($order && $order->payment_status !== 'paid') {
+                    if ($order && ! $order->isConfirmedByPayment()) {
                         $wasFailed = $order->payment_status === 'failed';
                         $order->payment_status = 'failed';   // ENUM: pending, paid, failed, refunded
                         $order->save();
@@ -168,7 +168,8 @@ class RazorpayController extends Controller
                     ->where('razorpay_order_id', $razorpayOrderId)
                     ->first();
 
-                if ($order) {
+                // A forged or stale callback must not undo a payment that was already received
+                if ($order && ! $order->isConfirmedByPayment()) {
                     $order->payment_status = 'failed';
                     $order->save();
 
@@ -357,8 +358,8 @@ class RazorpayController extends Controller
                 return;
             }
 
-            // Do not downgrade an already-paid order.
-            if ($order->payment_status === 'paid') {
+            // Do not downgrade an already-paid order (or a Part COD order whose advance is paid).
+            if ($order->isConfirmedByPayment()) {
                 return;
             }
 
@@ -520,7 +521,7 @@ class RazorpayController extends Controller
                 (string) $orderUser->mobile,
                 (string) $orderUser->name,
                 (string) $order->id,
-                (float) $order->total_amount,
+                $order->onlineAmount(),
                 app(OrderAccessService::class)->tokenFor($orderUser, $order)
             );
         }
@@ -583,10 +584,11 @@ class RazorpayController extends Controller
                 return;
             }
 
-            $alreadyPaid = $order->payment_status === 'paid';
+            $alreadyPaid = $order->isConfirmedByPayment();
 
             if (! $alreadyPaid) {
-                $order->payment_status = 'paid';
+                // Part COD: the advance is in, the balance is still to be collected on delivery
+                $order->payment_status = $order->isPartCod() ? OrderModel::PARTIALLY_PAID : 'paid';
                 // Paid checkout orders move into processing until admin dispatches/completes them.
                 if (strtolower((string) $order->status) === 'pending') {
                     $order->status = 'processing';
@@ -616,7 +618,7 @@ class RazorpayController extends Controller
                 PaymentModel::create([
                     'method' => $method,
                     'razorpay_payment_id' => $razorpayPaymentId,
-                    'amount' => $order->total_amount,
+                    'amount' => $order->onlineAmount(),
                     'status' => 'paid',
                     'order_id' => $order->id,
                     'razorpay_order_id' => $razorpayOrderId,
@@ -676,7 +678,7 @@ class RazorpayController extends Controller
                 (string) $orderUser->name,
                 (string) $order->id,
                 $items,
-                (float) $order->total_amount,
+                WhatsAppService::orderAmount($order),
                 app(OrderAccessService::class)->tokenFor($orderUser, $order)
             );
 
@@ -714,7 +716,7 @@ class RazorpayController extends Controller
                 (string) $order->id,
                 $customer,
                 $items,
-                (float) $order->total_amount
+                WhatsAppService::orderAmount($order)
             );
         }
     }

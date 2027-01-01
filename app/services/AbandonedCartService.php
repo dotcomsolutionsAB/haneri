@@ -132,7 +132,7 @@ class AbandonedCartService
             ->where('status', 'pending')
             ->where(function ($query) {
                 $query->whereNull('payment_status')
-                    ->orWhereNotIn('payment_status', ['paid', 'completed', 'captured']);
+                    ->orWhereNotIn('payment_status', ['paid', 'partially_paid', 'completed', 'captured']);
             })
             ->where('created_at', '<=', now()->subHour())
             ->where('created_at', '>=', now()->subDays(14))
@@ -617,7 +617,7 @@ class AbandonedCartService
 
         return OrderModel::query()
             ->where('user_id', (int) $userId)
-            ->where('payment_status', 'paid')
+            ->whereIn('payment_status', ['paid', 'partially_paid'])
             ->whereNotIn('status', ['cancelled', 'refunded'])
             ->where('created_at', '>=', $lastActivity)
             ->exists();

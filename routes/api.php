@@ -155,6 +155,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/orders/admin-create', [OrderController::class, 'adminStore']); // Prepaid order without Razorpay
         Route::post('/status/{id}/update', [InvoiceController::class, 'updateOrderStatus']); // updated order status
         Route::post('/orders/{id}/regenerate-invoice', [InvoiceController::class, 'regenerateOrderInvoice']);
+        Route::post('/orders/{id}/balance-received', [InvoiceController::class, 'markBalanceReceived']); // Part COD balance
         Route::get('/orders/{id}/preview-invoice', [InvoiceController::class, 'previewOrderInvoice']);
 
         // for all users 
@@ -252,6 +253,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
             Route::put('/sales-invoice', [SettingController::class, 'updateSalesInvoice']);
             Route::get('/abandoned-cart', [SettingController::class, 'showAbandonedCart']);
             Route::put('/abandoned-cart', [SettingController::class, 'updateAbandonedCart']);
+            Route::get('/part-cod', [SettingController::class, 'showPartCod']);
+            Route::put('/part-cod', [SettingController::class, 'updatePartCod']);
             Route::get('/order-alerts', [SettingController::class, 'showOrderAlerts']);
             Route::put('/order-alerts', [SettingController::class, 'updateOrderAlerts']);
             Route::get('/shiprocket', [SettingController::class, 'showShiprocket']);
@@ -269,6 +272,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('/{id}', [OrderController::class, 'show']);         // Get details of a single order
         Route::post('/', [OrderController::class, 'store']);           // Create a new order
         Route::delete('/{id}', [OrderController::class, 'delete']);           // Create a new order
+        Route::post('/payment-options', [OrderController::class, 'paymentOptions']); // Is Part COD available for this cart + pincode?
         Route::post('/{id}/update-status', [OrderController::class, 'statusUpdate']);
         Route::post('/{id}/verify-payment', [OrderController::class, 'verifyPayment']); // Razorpay signature check → paid
         Route::post('/{id}/resync-payment', [OrderController::class, 'resyncPayment']);

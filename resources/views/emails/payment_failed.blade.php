@@ -14,7 +14,7 @@ Order #{{ $order->id }}
 
 <div style="background-color:#dff2f0; border-left:4px solid #005D5A; padding:15px; margin:20px 0;">
     <p style="margin:0 0 6px 0;"><strong>Order:</strong> #{{ $order->id }}</p>
-    <p style="margin:0 0 6px 0;"><strong>Amount:</strong> ₹{{ number_format((float) $order->total_amount, 2) }}</p>
+    <p style="margin:0 0 6px 0;"><strong>Amount:</strong> ₹{{ number_format($order->onlineAmount(), 2) }}</p>
     <p style="margin:0;"><strong>Payment Status:</strong> Failed</p>
 </div>
 

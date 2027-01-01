@@ -76,7 +76,7 @@
 <body>
 @php
     $email = strtolower((string) ($user->email ?? ''));
-    $payment = ucfirst(strtolower((string) ($order->payment_status ?? 'pending')));
+    $payment = $order->paymentStatusLabel();
     $place = $ship['state'] ?? null;
     $gstin = strtoupper(trim((string) ($sellerGstin ?? '')));
     $boxes = (int) ($boxCount ?? 0);
@@ -248,6 +248,12 @@
         <div class="total-bar">
             Grand total&nbsp;&nbsp;₹{{ number_format($totalAmount, 2) }}
         </div>
+        @if($order->isPartCod())
+            <div style="margin-top: 6px; text-align: right;">
+                Advance received: ₹{{ number_format((float) $order->advance_amount, 2) }}<br>
+                <strong>{{ $order->payment_status === 'paid' ? 'Balance received' : 'Balance due on delivery' }}: ₹{{ number_format((float) $order->balance_amount, 2) }}</strong>
+            </div>
+        @endif
         <div class="words">
             <span class="muted">Amount chargeable (in words)</span><br>
             <strong>{{ $amountInWords }}</strong>

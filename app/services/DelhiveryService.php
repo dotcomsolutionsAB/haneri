@@ -982,7 +982,9 @@ class DelhiveryService
             // and uses the Master AWB (index 0) as the invoice total and item count
             // for the entire multi-box shipment.
             $rowTotalAmount = ($isMps && $index === 0 && $orderTotal > 0) ? $orderTotal : $boxAmount;
-            $rowCodAmount = ($isMps && $index === 0) ? $orderCod : $boxCod;
+            // The master box carries the whole COD amount, so child boxes must carry none:
+            // Delhivery defines mps_amount as the sum of the COD amounts of all boxes.
+            $rowCodAmount = $isMps ? ($index === 0 ? $orderCod : 0.0) : $boxCod;
             $rowQuantity = ($isMps && $index === 0)
                 ? max(1, $totalQuantity)
                 : max(1, (int) ($package['quantity'] ?? 1));
@@ -1057,6 +1059,33 @@ class DelhiveryService
                 'shipments' => $shipments,
             ],
         ];
+    }
+
+    /**
+     * Share a COD amount across boxes in proportion to their value. Whole rupees per box, with
+     * the last box taking the remainder, so the boxes always add up to exactly $cod.
+     *
+     * @param  array<int|string, float|int>  $boxTotals
+     * @return array<int|string, float>
+     */
+    public static function splitCod(float $cod, array $boxTotals): array
+    {
+        $left = round(max(0, $cod), 2);
+        $cod = $left;
+        $sum = (float) array_sum($boxTotals);
+        $last = array_key_last($boxTotals);
+        $out = [];
+        foreach ($boxTotals as $key => $boxTotal) {
+            if ($key === $last) {
+                $out[$key] = $left;
+                break;
+            }
+            $ratio = $sum > 0 ? ((float) $boxTotal / $sum) : (1 / count($boxTotals));
+            $out[$key] = min((float) floor($cod * $ratio), $left);
+            $left = round($left - $out[$key], 2);
+        }
+
+        return $out;
     }
 
     /**

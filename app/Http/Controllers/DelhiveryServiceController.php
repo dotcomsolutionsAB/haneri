@@ -652,8 +652,12 @@ class DelhiveryServiceController extends Controller
 
             // 6) Payment mode from order.payment_status
             // tweak mapping as per your logic
-            $paymentMode = $order->payment_status === 'paid' ? 'Prepaid' : 'COD';
-            $codAmount   = $paymentMode === 'COD' ? (float) $order->total_amount : 0.0;
+            $blocked = $this->partCodBookingProblem($order);
+            if ($blocked !== null) {
+                return response()->json(['success' => false, 'message' => $blocked, 'data' => []], 422);
+            }
+            $codAmount   = $order->courierCodAmount();
+            $paymentMode = $codAmount > 0 ? 'COD' : 'Prepaid';
 
             $seller = SettingController::sellerDetails();
             $sellerName = $seller['name'] !== ''
@@ -900,7 +904,17 @@ class DelhiveryServiceController extends Controller
             ], 422);
         }
 
+        $order = OrderModel::findOrFail($orderId);
+        $blocked = $this->partCodBookingProblem($order);
+        if ($blocked !== null) {
+            return response()->json(['success' => false, 'message' => $blocked, 'data' => []], 422);
+        }
+
         $payload = $request->input('payload');  // Get the payload from frontend (updated or not)
+        // Money always comes from the order, never from the browser.
+        $payload['total_amount'] = (float) $order->total_amount;
+        $payload['cod_amount']   = $order->courierCodAmount();
+        $payload['payment_mode'] = $payload['cod_amount'] > 0 ? 'COD' : 'Prepaid';
         try {
             $payload = $this->alignPickupWithDelhivery($payload);
         } catch (\RuntimeException $e) {
@@ -1027,8 +1041,7 @@ class DelhiveryServiceController extends Controller
             // Attach per-line invoice amounts so each box does not get the full order total.
             $payload['packages'] = $this->enrichPackagesWithLineAmounts(
                 $orderId,
-                is_array($payload['packages'] ?? null) ? $payload['packages'] : [],
-                (string) ($payload['payment_mode'] ?? 'Prepaid')
+                is_array($payload['packages'] ?? null) ? $payload['packages'] : []
             );
 
             // 2. Now send the updated payload to Delhivery API to create the shipment
@@ -1294,8 +1307,7 @@ class DelhiveryServiceController extends Controller
      */
     private function enrichPackagesWithLineAmounts(
         int $orderId,
-        array $packages,
-        string $paymentMode
+        array $packages
     ): array {
         if ($packages === []) {
             return $packages;
@@ -1304,7 +1316,6 @@ class DelhiveryServiceController extends Controller
         $order = OrderModel::find($orderId);
         $items = OrderItemModel::where('order_id', $orderId)->orderBy('id')->get();
         $byId = $items->keyBy('id');
-        $isCod = strcasecmp($paymentMode, 'COD') === 0;
         $discountScale = $this->couponDiscountScale($order, $items);
 
         $resolvedItemIds = [];
@@ -1358,24 +1369,39 @@ class DelhiveryServiceController extends Controller
                     : $unitAmount;
                 $allocated = round($allocated + $boxAmount, 2);
                 $packages[$i]['total_amount'] = $boxAmount;
-                $packages[$i]['cod_amount'] = $isCod ? $boxAmount : 0.0;
             }
         }
 
-        // COD must collect the full payable amount (discounted goods + shipping).
-        if ($isCod && $order && $packages !== []) {
-            $lastIndex = array_key_last($packages);
-            $codSum = 0.0;
-            foreach ($packages as $package) {
-                $codSum += (float) ($package['cod_amount'] ?? 0);
-            }
-            $diff = round((float) $order->total_amount - $codSum, 2);
-            if (abs($diff) >= 0.01 && isset($packages[$lastIndex]['cod_amount'])) {
-                $packages[$lastIndex]['cod_amount'] = max(0.0, round((float) $packages[$lastIndex]['cod_amount'] + $diff, 2));
+        return $this->withPackageCod($packages, $order ? $order->courierCodAmount() : 0.0);
+    }
+
+    /**
+     * Give each box its share of what the courier must collect. The boxes add up to exactly
+     * that amount: nothing for paid orders, the balance for Part COD.
+     */
+    private function withPackageCod(array $packages, float $codAmount): array
+    {
+        $totals = array_map(
+            static fn ($package) => is_array($package) ? (float) ($package['total_amount'] ?? 0) : 0.0,
+            $packages
+        );
+        foreach (DelhiveryService::splitCod($codAmount, $totals) as $i => $cod) {
+            if (is_array($packages[$i])) {
+                $packages[$i]['cod_amount'] = $cod;
             }
         }
 
         return $packages;
+    }
+
+    /** A Part COD order may only ship once its advance has been received. */
+    private function partCodBookingProblem(OrderModel $order): ?string
+    {
+        if ($order->isPartCod() && ! $order->isConfirmedByPayment()) {
+            return 'The advance for this Part COD order has not been received, so it cannot be booked.';
+        }
+
+        return null;
     }
 
     /**
@@ -1630,7 +1656,6 @@ class DelhiveryServiceController extends Controller
         $totalQty = 0;
         $totalWeight = 0.0;
         $packages = [];
-        $paymentModePreview = $order->payment_status === 'paid' ? 'Prepaid' : 'COD';
         $discountScale = $this->couponDiscountScale($order, $items);
 
         foreach ($items as $item) {
@@ -1671,10 +1696,12 @@ class DelhiveryServiceController extends Controller
                     'shipment_width'       => $width !== null ? (float) $width : 10.0,
                     'shipment_height'      => $height !== null ? (float) $height : 10.0,
                     'total_amount'         => $boxAmount,
-                    'cod_amount'           => $paymentModePreview === 'COD' ? $boxAmount : 0.0,
+                    'cod_amount'           => 0.0,
                 ];
             }
         }
+
+        $packages = $this->withPackageCod($packages, $order->courierCodAmount());
 
         if ($totalWeight <= 0) $totalWeight = 1.0;
         $productsDescription = implode(', ', $descParts);
@@ -1721,8 +1748,8 @@ class DelhiveryServiceController extends Controller
             : $shippingAddressRaw;
 
         // Payment mapping (IMPORTANT: use Prepaid/COD)
-        $paymentMode = $order->payment_status === 'paid' ? 'Prepaid' : 'COD';
-        $codAmount   = $paymentMode === 'COD' ? (float)$order->total_amount : 0.0;
+        $codAmount   = $order->courierCodAmount();
+        $paymentMode = $codAmount > 0 ? 'COD' : 'Prepaid';
 
         $seller = SettingController::sellerDetails();
         $sellerName = $seller['name'] !== ''

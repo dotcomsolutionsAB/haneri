@@ -19,6 +19,7 @@ use App\Mail\OrderPlacedMail;
 use App\Mail\OrderStatusUpdate;
 use App\Models\PaymentModel;
 use App\Models\CouponModel;
+use App\services\PartCodService;
 
 
 class OrderController extends Controller
@@ -33,7 +34,7 @@ class OrderController extends Controller
             // 'payment_status' => 'pending',
             'shipping_address' => 'required|string',
             'shipping_charge' => 'nullable|numeric|min:0',
-            'payment_mode'    => 'nullable|in:Prepaid,COD', // optional, but helpful
+            'payment_mode'    => 'nullable|in:Prepaid,COD,part_cod', // part_cod: advance online, balance on delivery
             'coupon_code' => 'nullable|string|max:100',
         ]);
 
@@ -65,7 +66,27 @@ class OrderController extends Controller
         // confirms the payment (verify-payment / webhook / resync). Only admins may set it.
         $orderStatus   = $isAdmin ? $request->input('status', 'pending') : 'pending';
         $paymentStatus = $isAdmin ? $request->input('payment_status', 'pending') : 'pending';
-        $paymentMode   = $request->input('payment_mode', 'Prepaid');
+        $paymentMode   = $request->input('payment_mode') ?: 'Prepaid';
+        $isPartCod     = $paymentMode === OrderModel::MODE_PART_COD;
+
+        // Customers either pay in full online or use Part COD; there is no COD without an advance.
+        if (!$isAdmin && $paymentMode === 'COD') {
+            return response()->json([
+                'message' => 'Full cash on delivery is not available. Please pay online or choose Part COD.',
+            ], 422);
+        }
+
+        if ($isPartCod) {
+            if ($isAdmin) {
+                return response()->json(['message' => 'Part COD orders can only be placed by the customer.'], 422);
+            }
+            // Asks Delhivery, so it runs before the cart is locked.
+            $shipTo = $this->parseShippingAddress((string) $request->input('shipping_address'));
+            $pincodeProblem = app(PartCodService::class)->pincodeProblem($shipTo['pin'] ?? null);
+            if ($pincodeProblem !== null) {
+                return response()->json(['message' => $pincodeProblem], 422);
+            }
+        }
 
         // Paid orders start in processing unless an admin explicitly chose another status.
         if (
@@ -134,21 +155,6 @@ class OrderController extends Controller
                 $totalAmount += $linePrice * (int)$cartItem->quantity;
             }
 
-            // Cash on delivery only for variants that allow it (admins may override)
-            if (!$isAdmin && $paymentMode === 'COD') {
-                $codVariantIds = \App\Models\ProductVariantModel::whereIn('id', $cartItems->pluck('variant_id')->filter())
-                    ->where('is_cod', 1)
-                    ->pluck('id');
-                foreach ($cartItems as $cartItem) {
-                    if (!$cartItem->variant_id || !$codVariantIds->contains((int) $cartItem->variant_id)) {
-                        DB::rollBack();
-                        return response()->json([
-                            'message' => 'Cash on delivery is not available for one or more items.',
-                        ], 422);
-                    }
-                }
-            }
-
             // ✅ COUPON: validate + apply discount on subtotal (products total)
             $couponCode = trim((string) $request->input('coupon_code', ''));
             $discountAmount = 0.0;
@@ -172,15 +178,7 @@ class OrderController extends Controller
                 // (the remaining-uses check happens below, after a pending order for this same
                 // cart has had the chance to be re-used — that order already holds its use)
 
-                // Calculate discount amount
-                if ($coupon->discount_type === 'percentage') {
-                    $discountAmount = round($totalAmount * ((float)$coupon->discount_value / 100), 2);
-                } else { // price
-                    $discountAmount = (float) $coupon->discount_value;
-                }
-
-                // Don't allow discount more than subtotal
-                $discountAmount = min($discountAmount, $totalAmount);
+                $discountAmount = $this->couponDiscount($coupon, $totalAmount);
 
                 // Apply discount on subtotal only (not on shipping)
                 $totalAmount = max(0, $totalAmount - $discountAmount);
@@ -191,9 +189,24 @@ class OrderController extends Controller
             // Final payable amount in rupees
             $finalAmount = round((float) $totalAmount + (float) $shippingCharge, 2);
 
+            // Part COD: only the advance is charged online
+            $advanceAmount = null;
+            $balanceAmount = null;
+            if ($isPartCod) {
+                $partCodProblem = app(PartCodService::class)
+                    ->orderProblem($finalAmount, array_column($lines, 'variant_id'));
+                if ($partCodProblem !== null) {
+                    DB::rollBack();
+                    return response()->json(['message' => $partCodProblem], 422);
+                }
+                $split = PartCodService::split($finalAmount, SettingController::partCod()['advance_percent']);
+                $advanceAmount = $split['advance'];
+                $balanceAmount = $split['balance'];
+            }
+
             // Convert to paise for Razorpay (must be an exact integer; a plain (int) cast
             // truncates e.g. 599528.9999999999 to 599528 and the charge ends up 1 paisa short)
-            $amountInPaise = (int) round($finalAmount * 100);
+            $amountInPaise = (int) round(($isPartCod ? $advanceAmount : $finalAmount) * 100);
 
             if ($amountInPaise < 100) {
                 DB::rollBack();
@@ -203,13 +216,22 @@ class OrderController extends Controller
             // Retrying checkout with the same cart (payment window closed, page reloaded,
             // double click…) re-opens the pending order instead of creating duplicates.
             if ($paymentStatus === 'pending') {
-                $existing = OrderModel::where('user_id', $user_id)
+                $openOrders = fn () => OrderModel::where('user_id', $user_id)
                     ->where('status', 'pending')
                     ->where('payment_status', 'pending')
                     ->where('razorpay_order_id', '!=', '')
                     ->where('shipping_address', $request->input('shipping_address'))
                     ->where('created_at', '>=', now()->subHours(6))
-                    ->orderByDesc('id')
+                    ->orderByDesc('id');
+
+                // Same payment choice and same advance only: each Razorpay order has a fixed amount
+                $existing = $openOrders()
+                    ->when(
+                        $isPartCod,
+                        fn ($q) => $q->where('payment_mode', OrderModel::MODE_PART_COD)
+                            ->where('advance_amount', $advanceAmount),
+                        fn ($q) => $q->whereNull('payment_mode')
+                    )
                     ->first();
 
                 if ($existing && $this->orderMatchesCart($existing, $lines, $finalAmount)) {
@@ -223,6 +245,20 @@ class OrderController extends Controller
                             'data' => $this->orderPayload($existing, $orderUser),
                         ],
                     ], 200);
+                }
+            }
+
+            // The customer changed the payment choice for this same cart: the new order replaces
+            // the unpaid one, which also gives back the coupon use it was holding.
+            if ($paymentStatus === 'pending') {
+                $replaced = $openOrders()->first();
+                if ($replaced && $this->orderMatchesCart($replaced, $lines, $finalAmount)) {
+                    $replaced->status = 'cancelled';
+                    $replaced->save();
+                    if ($replaced->coupon_code) {
+                        CouponModel::where('coupon_code', $replaced->coupon_code)->increment('count');
+                        $coupon?->refresh();
+                    }
                 }
             }
 
@@ -276,6 +312,9 @@ class OrderController extends Controller
                 'attribution' => $attr['attribution'],
                 'status' => $orderStatus,
                 'payment_status' => $paymentStatus,
+                'payment_mode' => $isPartCod ? OrderModel::MODE_PART_COD : null,
+                'advance_amount' => $advanceAmount,
+                'balance_amount' => $balanceAmount,
                 'shipping_address' => $request->input('shipping_address'),
                 'razorpay_order_id' => $razorpayData['order']['id'],
             ]);
@@ -309,11 +348,11 @@ class OrderController extends Controller
                 'shipping_state'  => $shippingState,
 
                 // Amounts
-                'payment_mode'    => $paymentMode,
+                'payment_mode'    => $isPartCod ? 'COD' : $paymentMode,
                 'total_amount'    => $order->total_amount,
-                'cod_amount'      => $paymentMode === 'COD'
-                                    ? $order->total_amount
-                                    : 0,
+                'cod_amount'      => $isPartCod
+                                    ? $balanceAmount
+                                    : ($paymentMode === 'COD' ? $order->total_amount : 0),
 
                 // Package summary (simple default)
                 'quantity'        => $cartItems->sum('quantity'),
@@ -354,9 +393,9 @@ class OrderController extends Controller
              * - razorpay_payment_id will be filled later from webhook / callback
              */
             PaymentModel::create([
-                'method'             => $request->input('payment_mode', 'razorpay'),
+                'method'             => $isPartCod ? 'razorpay' : $request->input('payment_mode', 'razorpay'),
                 'razorpay_payment_id'=> null,  // will be updated after successful payment
-                'amount'             => $finalAmount,
+                'amount'             => $isPartCod ? $advanceAmount : $finalAmount, // the online part only
                 'status'             => $paymentStatus,
                 'order_id'           => $order->id,
                 'razorpay_order_id'  => $order->razorpay_order_id,
@@ -633,6 +672,74 @@ class OrderController extends Controller
         }
     }
 
+    /**
+     * Checkout: what Part COD would look like for the signed-in customer's cart. Display only,
+     * store() works everything out again when the order is placed.
+     */
+    public function paymentOptions(Request $request)
+    {
+        $data = $request->validate([
+            'pincode' => 'nullable|string|max:10',
+            'coupon_code' => 'nullable|string|max:100',
+            'shipping_charge' => 'nullable|numeric|min:0',
+        ]);
+
+        $user = Auth::user();
+        $settings = SettingController::partCod();
+        $partCod = [
+            'enabled' => $settings['enabled'],
+            'available' => false,
+            'reason' => null,
+            'advance_percent' => $settings['advance_percent'],
+            'pay_now' => null,
+            'pay_on_delivery' => null,
+        ];
+
+        $total = 0.0;
+        if ($settings['enabled']) {
+            $variantIds = [];
+            foreach (CartModel::where('user_id', (string) $user->id)->get() as $cartItem) {
+                $total += $this->getFinalPrice($user, (int) $cartItem->product_id, $cartItem->variant_id ? (int) $cartItem->variant_id : null)
+                    * (int) $cartItem->quantity;
+                $variantIds[] = $cartItem->variant_id ? (int) $cartItem->variant_id : null;
+            }
+
+            $code = trim((string) ($data['coupon_code'] ?? ''));
+            $coupon = $code !== ''
+                ? CouponModel::query()->where('coupon_code', $code)->redeemable($user->id)->first()
+                : null;
+            if ($coupon) {
+                $total = max(0, $total - $this->couponDiscount($coupon, $total));
+            }
+            $total = round($total + (float) ($data['shipping_charge'] ?? 0), 2);
+
+            $service = app(PartCodService::class);
+            $partCod['reason'] = $service->orderProblem($total, $variantIds)
+                ?? $service->pincodeProblem($data['pincode'] ?? null);
+            if ($partCod['reason'] === null) {
+                $split = PartCodService::split($total, $settings['advance_percent']);
+                $partCod['available'] = true;
+                $partCod['pay_now'] = $split['advance'];
+                $partCod['pay_on_delivery'] = $split['balance'];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => ['total_amount' => $total, 'part_cod' => $partCod],
+        ]);
+    }
+
+    // Coupon value in rupees on the products total, never more than that total
+    private function couponDiscount(CouponModel $coupon, float $subtotal): float
+    {
+        $discount = $coupon->discount_type === 'percentage'
+            ? round($subtotal * ((float) $coupon->discount_value / 100), 2)
+            : (float) $coupon->discount_value;
+
+        return min($discount, $subtotal);
+    }
+
     // Data the checkout needs to open Razorpay for an order
     private function orderPayload(OrderModel $order, User $orderUser): array
     {
@@ -645,7 +752,10 @@ class OrderController extends Controller
             'razorpay_order_id' => $order->razorpay_order_id,
             // exact amount of the Razorpay order (paise) and the public key it was created with,
             // so checkout always uses the matching test/live pair from the server configuration
-            'razorpay_amount' => (int) round(((float) $order->total_amount) * 100),
+            'razorpay_amount' => (int) round($order->onlineAmount() * 100),
+            'payment_mode' => $order->payment_mode,
+            'advance_amount' => $order->advance_amount,
+            'balance_amount' => $order->balance_amount,
             'razorpay_key' => config('services.razorpay.key'),
             'name' => $orderUser->name,
             'email' => $orderUser->email,
@@ -1110,8 +1220,7 @@ class OrderController extends Controller
                 ], 404);
             }
 
-            $paymentStatus = strtolower((string) $order->payment_status);
-            if ($paymentStatus === 'paid') {
+            if ($order->isConfirmedByPayment()) {
                 return response()->json([
                     'success' => true,
                     'message' => 'Payment is already confirmed.',
@@ -1203,7 +1312,9 @@ class OrderController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Payment synced successfully. Your order is now marked as paid.',
+                'message' => $order->isPartiallyPaid()
+                    ? 'Advance payment synced successfully. Your order is confirmed.'
+                    : 'Payment synced successfully. Your order is now marked as paid.',
                 'data' => [
                     'order_id' => $order->id,
                     'payment_status' => $order->payment_status,
@@ -1345,7 +1456,7 @@ class OrderController extends Controller
                     ], 403);
                 }
 
-                if ($order->payment_status === 'paid' || $order->status !== 'pending') {
+                if ($order->isConfirmedByPayment() || $order->status !== 'pending') {
                     DB::rollBack();
                     return response()->json([
                         'code'    => 422,
@@ -1592,6 +1703,10 @@ class OrderController extends Controller
             'total_amount'      => $order->total_amount,
             'status'            => $order->status,
             'payment_status'    => $order->payment_status,
+            'payment_mode'      => $order->payment_mode,
+            'advance_amount'    => $order->advance_amount,
+            'balance_amount'    => $order->balance_amount,
+            'balance_collected_at' => $order->balance_collected_at,
             'delivery_status'   => $order->delivery_status,
             'shipping_address'  => $order->shipping_address,
             'razorpay_order_id' => $order->razorpay_order_id,
@@ -1632,7 +1747,7 @@ class OrderController extends Controller
                 ], 404);
             }
 
-            if (!$isAdmin && $order->payment_status === 'paid') {
+            if (!$isAdmin && $order->isConfirmedByPayment()) {
                 DB::rollBack();
                 return response()->json([
                     'success' => false,
@@ -1894,6 +2009,9 @@ class OrderController extends Controller
                     'total_amount'      => $money($o->total_amount),
                     'status'            => $o->status,
                     'payment_status'    => $o->payment_status,
+                    'payment_mode'      => $o->payment_mode,
+                    'advance_amount'    => $o->advance_amount,
+                    'balance_amount'    => $o->balance_amount,
                     'shipping_address'  => $o->shipping_address,
                     'source'            => $o->source,
                     'attribution'       => $o->attribution,
@@ -2108,6 +2226,10 @@ class OrderController extends Controller
             'coupon_code'       => $order->coupon_code,
             'status'            => $order->status,
             'payment_status'    => $order->payment_status,
+            'payment_mode'      => $order->payment_mode,
+            'advance_amount'    => $order->advance_amount,
+            'balance_amount'    => $order->balance_amount,
+            'balance_collected_at' => optional($order->balance_collected_at)->toIso8601String(),
             'shipping_address'  => $order->shipping_address,
             'razorpay_order_id' => $order->razorpay_order_id,
             'created_at'        => optional($order->created_at)->toIso8601String(),

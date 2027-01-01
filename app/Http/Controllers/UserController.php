@@ -602,7 +602,8 @@ class UserController extends Controller
                 'orders' => function ($q) {
                     $q->select(
                         'id','user_id','total_amount','status',
-                        'payment_status','shipping_address','razorpay_order_id',
+                        'payment_status','payment_mode','advance_amount','balance_amount',
+                        'shipping_address','razorpay_order_id',
                         'created_at'
                     )
                     ->with([
@@ -668,6 +669,9 @@ class UserController extends Controller
                     'total_amount'      => $money($o->total_amount),      // STRING "32845.50"
                     'status'            => $o->status,
                     'payment_status'    => $o->payment_status,
+                    'payment_mode'      => $o->payment_mode,
+                    'advance_amount'    => $o->advance_amount,
+                    'balance_amount'    => $o->balance_amount,
                     'shipping_address'  => $o->shipping_address,
                     'razorpay_order_id' => $o->razorpay_order_id,
                     'created_at'        => optional($o->created_at)->toIso8601String(),

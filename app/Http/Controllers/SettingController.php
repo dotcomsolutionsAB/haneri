@@ -21,6 +21,7 @@ class SettingController extends Controller
     public const SHIPROCKET_KEY = 'shiprocket';
     public const SALES_INVOICE_KEY = 'sales_invoice';
     public const EMAIL_KEY = 'email';
+    public const PART_COD_KEY = 'part_cod';
 
     /**
      * Fetch all settings (Admin only)
@@ -249,6 +250,70 @@ class SettingController extends Controller
     public static function formatSalesInvoiceNumber(array $config): string
     {
         return $config['prefix'].str_pad((string) $config['next_number'], $config['pad'], '0', STR_PAD_LEFT);
+    }
+
+    public function showPartCod(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Part COD settings fetched successfully.',
+            'data' => self::partCod(),
+        ]);
+    }
+
+    public function updatePartCod(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'enabled' => 'required|boolean',
+            'advance_percent' => 'required|integer|min:1|max:99',
+            'min_order' => 'nullable|numeric|min:0',
+            'max_order' => 'nullable|numeric|min:1',
+        ]);
+
+        $min = isset($data['min_order']) ? (float) $data['min_order'] : null;
+        $max = isset($data['max_order']) ? (float) $data['max_order'] : null;
+        if ($min !== null && $max !== null && $max < $min) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The maximum order value must be higher than the minimum.',
+            ], 422);
+        }
+
+        SettingModel::updateOrCreate(
+            ['key' => self::PART_COD_KEY],
+            ['value' => json_encode([
+                'enabled' => (bool) $data['enabled'],
+                'advance_percent' => (int) $data['advance_percent'],
+                'min_order' => $min,
+                'max_order' => $max,
+            ])]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Part COD settings saved.',
+            'data' => self::partCod(),
+        ]);
+    }
+
+    /**
+     * Off until an admin turns it on.
+     *
+     * @return array{enabled: bool, advance_percent: int, min_order: ?float, max_order: ?float}
+     */
+    public static function partCod(): array
+    {
+        $row = SettingModel::where('key', self::PART_COD_KEY)->first();
+        $saved = $row && $row->value ? json_decode($row->value, true) : null;
+        $saved = is_array($saved) ? $saved : [];
+        $percent = (int) ($saved['advance_percent'] ?? 20);
+
+        return [
+            'enabled' => (bool) ($saved['enabled'] ?? false),
+            'advance_percent' => ($percent >= 1 && $percent <= 99) ? $percent : 20,
+            'min_order' => isset($saved['min_order']) ? (float) $saved['min_order'] : null,
+            'max_order' => isset($saved['max_order']) ? (float) $saved['max_order'] : null,
+        ];
     }
 
     public function showAbandonedCart(): JsonResponse

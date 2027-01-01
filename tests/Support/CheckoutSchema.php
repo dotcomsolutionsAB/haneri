@@ -105,6 +105,10 @@ class CheckoutSchema
             $t->decimal('total_amount', 10, 2);
             $t->string('status')->default('pending');
             $t->string('payment_status')->default('pending');
+            $t->string('payment_mode', 20)->nullable();
+            $t->decimal('advance_amount', 10, 2)->nullable();
+            $t->decimal('balance_amount', 10, 2)->nullable();
+            $t->timestamp('balance_collected_at')->nullable();
             $t->timestamp('mail_sent_at')->nullable();
             $t->timestamp('admin_whatsapp_sent_at')->nullable();
             $t->string('delivery_status')->default('pending');
