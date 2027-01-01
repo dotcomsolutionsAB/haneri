@@ -22,6 +22,7 @@ class SettingController extends Controller
     public const SALES_INVOICE_KEY = 'sales_invoice';
     public const EMAIL_KEY = 'email';
     public const PART_COD_KEY = 'part_cod';
+    public const LANDING_HERO_KEY = 'landing_hero';
 
     /**
      * Fetch all settings (Admin only)
@@ -314,6 +315,49 @@ class SettingController extends Controller
             'min_order' => isset($saved['min_order']) ? (float) $saved['min_order'] : null,
             'max_order' => isset($saved['max_order']) ? (float) $saved['max_order'] : null,
         ];
+    }
+
+    public function showLandingHero(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Landing page setting fetched successfully.',
+            'data' => self::landingHero(),
+        ]);
+    }
+
+    public function updateLandingHero(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'mode' => 'required|in:seasonal,current',
+        ]);
+
+        SettingModel::updateOrCreate(
+            ['key' => self::LANDING_HERO_KEY],
+            ['value' => json_encode(['mode' => $data['mode']])]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => $data['mode'] === 'current'
+                ? 'The landing page is showing the current hero again.'
+                : 'The landing page is showing the Season of Soft Breezes images.',
+            'data' => self::landingHero(),
+        ]);
+    }
+
+    /**
+     * Seasonal images until an admin switches back to the current hero.
+     *
+     * @return array{mode: 'seasonal'|'current'}
+     */
+    public static function landingHero(): array
+    {
+        $row = SettingModel::where('key', self::LANDING_HERO_KEY)->first();
+        $saved = $row && $row->value ? json_decode($row->value, true) : null;
+        $mode = is_array($saved) ? ($saved['mode'] ?? null) : null;
+
+        return ['mode' => $mode === 'current' ? 'current' : 'seasonal'];
     }
 
     public function showAbandonedCart(): JsonResponse

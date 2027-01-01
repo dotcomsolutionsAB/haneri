@@ -22,6 +22,7 @@ class SiteConfigController extends Controller
             'site_mode' => $mode,
             'has_ecommerce_products' => $hasEcommerceProducts,
             'analytics' => SettingController::publicAnalytics(),
+            'landing_hero' => SettingController::landingHero()['mode'],
         ];
 
         if ($enquiryUrl !== '') {
