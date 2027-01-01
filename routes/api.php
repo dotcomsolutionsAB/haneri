@@ -257,6 +257,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
             Route::put('/part-cod', [SettingController::class, 'updatePartCod']);
             Route::get('/landing-hero', [SettingController::class, 'showLandingHero']);
             Route::put('/landing-hero', [SettingController::class, 'updateLandingHero']);
+            Route::post('/landing-hero', [SettingController::class, 'updateLandingHero']);
             Route::get('/order-alerts', [SettingController::class, 'showOrderAlerts']);
             Route::put('/order-alerts', [SettingController::class, 'updateOrderAlerts']);
             Route::get('/shiprocket', [SettingController::class, 'showShiprocket']);

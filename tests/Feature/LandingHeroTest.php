@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\SettingController;
 use App\Models\SettingModel;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\CheckoutSchema;
 use Tests\TestCase;
@@ -21,6 +23,7 @@ class LandingHeroTest extends TestCase
             'cache.default' => 'array',
         ]);
         CheckoutSchema::build();
+        Storage::fake('public');
     }
 
     public function test_site_config_defaults_to_the_seasonal_images(): void
@@ -47,6 +50,43 @@ class LandingHeroTest extends TestCase
         $this->putJson('/api/settings/landing-hero', ['mode' => 'seasonal'])->assertOk();
         $this->assertSame('seasonal', SettingController::landingHero()['mode']);
         $this->assertSame(1, SettingModel::where('key', SettingController::LANDING_HERO_KEY)->count());
+    }
+
+    public function test_admin_can_replace_the_images_and_set_a_link(): void
+    {
+        Sanctum::actingAs($this->user('admin'));
+
+        $this->putJson('/api/settings/landing-hero', [
+            'mode' => 'seasonal',
+            'link' => 'javascript:alert(1)',
+        ])->assertStatus(422);
+
+        $saved = $this->post('/api/settings/landing-hero', [
+            'mode' => 'seasonal',
+            'link' => '/shop',
+            'desktop' => UploadedFile::fake()->image('desktop.jpg', 1600, 900),
+            'mobile' => UploadedFile::fake()->image('mobile.jpg', 1600, 1600),
+        ])->assertOk();
+
+        $desktop = $saved->json('data.desktop_url');
+        $mobile = $saved->json('data.mobile_url');
+        $this->assertNotEmpty($desktop);
+        $this->assertNotEmpty($mobile);
+        $this->assertSame('/shop', $saved->json('data.link'));
+
+        $this->getJson('/api/site/config')
+            ->assertOk()
+            ->assertJsonPath('data.landing_link', '/shop')
+            ->assertJsonPath('data.landing_desktop_url', $desktop)
+            ->assertJsonPath('data.landing_mobile_url', $mobile);
+
+        $this->putJson('/api/settings/landing-hero', ['mode' => 'current'])->assertOk();
+        $this->getJson('/api/settings/landing-hero')
+            ->assertJsonPath('data.mode', 'current')
+            ->assertJsonPath('data.link', '/shop')
+            ->assertJsonPath('data.desktop_url', $desktop);
+
+        $this->assertCount(2, Storage::disk('public')->allFiles('upload/landing'));
     }
 
     private function user(string $role): User

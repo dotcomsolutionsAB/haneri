@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class SettingController extends Controller
@@ -330,18 +331,52 @@ class SettingController extends Controller
     {
         $data = $request->validate([
             'mode' => 'required|in:seasonal,current',
+            'link' => 'nullable|string|max:500',
+            'desktop' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:8192',
+            'mobile' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:8192',
         ]);
+
+        $link = self::normalizedLandingLink($data['link'] ?? null);
+        if ($link === false) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Enter a page path such as /shop, or a full http or https link.',
+            ], 422);
+        }
+
+        $saved = self::landingHeroSaved();
+        $saved['mode'] = $data['mode'];
+        if ($request->exists('link')) {
+            $saved['link'] = $link;
+        }
+
+        foreach (['desktop', 'mobile'] as $slot) {
+            if (! $request->hasFile($slot)) {
+                continue;
+            }
+            $file = $request->file($slot);
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+            $path = $file->storeAs('upload/landing', $slot.'-'.now()->format('YmdHis').'-'.bin2hex(random_bytes(3)).'.'.$ext, 'public');
+            if (! is_string($path) || $path === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'The image could not be saved. Please try again.',
+                ], 500);
+            }
+            self::deleteLandingImage($saved[$slot] ?? null);
+            $saved[$slot] = $path;
+        }
 
         SettingModel::updateOrCreate(
             ['key' => self::LANDING_HERO_KEY],
-            ['value' => json_encode(['mode' => $data['mode']])]
+            ['value' => json_encode($saved)]
         );
 
         return response()->json([
             'success' => true,
             'message' => $data['mode'] === 'current'
                 ? 'The landing page is showing the current hero again.'
-                : 'The landing page is showing the Season of Soft Breezes images.',
+                : 'The landing page images and link are saved.',
             'data' => self::landingHero(),
         ]);
     }
@@ -349,15 +384,65 @@ class SettingController extends Controller
     /**
      * Seasonal images until an admin switches back to the current hero.
      *
-     * @return array{mode: 'seasonal'|'current'}
+     * @return array{mode: 'seasonal'|'current', link: ?string, desktop_url: ?string, mobile_url: ?string}
      */
     public static function landingHero(): array
     {
+        $saved = self::landingHeroSaved();
+        $mode = ($saved['mode'] ?? null) === 'current' ? 'current' : 'seasonal';
+        $link = self::normalizedLandingLink($saved['link'] ?? null);
+
+        return [
+            'mode' => $mode,
+            'link' => $link === false ? null : $link,
+            'desktop_url' => self::landingImageUrl($saved['desktop'] ?? null),
+            'mobile_url' => self::landingImageUrl($saved['mobile'] ?? null),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function landingHeroSaved(): array
+    {
         $row = SettingModel::where('key', self::LANDING_HERO_KEY)->first();
         $saved = $row && $row->value ? json_decode($row->value, true) : null;
-        $mode = is_array($saved) ? ($saved['mode'] ?? null) : null;
 
-        return ['mode' => $mode === 'current' ? 'current' : 'seasonal'];
+        return is_array($saved) ? $saved : [];
+    }
+
+    private static function landingImageUrl(mixed $path): ?string
+    {
+        if (! is_string($path) || $path === '' || ! str_starts_with($path, 'upload/landing/')) {
+            return null;
+        }
+
+        return Storage::disk('public')->url($path);
+    }
+
+    private static function deleteLandingImage(mixed $path): void
+    {
+        if (is_string($path) && str_starts_with($path, 'upload/landing/') && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+
+    /** Null when empty, false when the value is not a safe link. */
+    private static function normalizedLandingLink(mixed $link): string|false|null
+    {
+        if ($link === null) {
+            return null;
+        }
+        $link = trim((string) $link);
+        if ($link === '') {
+            return null;
+        }
+        if (str_starts_with($link, '/') && ! str_starts_with($link, '//') && ! preg_match('/[\s\\\\]/', $link)) {
+            return $link;
+        }
+        if (preg_match('#^https?://[^\s]+$#i', $link)) {
+            return $link;
+        }
+
+        return false;
     }
 
     public function showAbandonedCart(): JsonResponse

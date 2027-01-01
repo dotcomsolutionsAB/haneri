@@ -18,11 +18,16 @@ class SiteConfigController extends Controller
             ->where('is_ecommerce', true)
             ->exists();
 
+        $landing = SettingController::landingHero();
+
         $data = [
             'site_mode' => $mode,
             'has_ecommerce_products' => $hasEcommerceProducts,
             'analytics' => SettingController::publicAnalytics(),
-            'landing_hero' => SettingController::landingHero()['mode'],
+            'landing_hero' => $landing['mode'],
+            'landing_desktop_url' => $landing['desktop_url'],
+            'landing_mobile_url' => $landing['mobile_url'],
+            'landing_link' => $landing['link'],
         ];
 
         if ($enquiryUrl !== '') {
